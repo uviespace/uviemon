@@ -113,6 +113,99 @@ The \gls{RMAP} link carries the debug transactions as \gls{RMAP} packets
 protocol and serves it over TCP/IP, so that \cmd{uviemon} reaches the target
 over a TCP connection instead of a \gls{SpaceWire} interface of its own.
 
+\subsection{Host Bridge Setup}
+
+If no hardware \gls{GRESB} device is available, the \cmd{spw\_bridge} daemon
+can stand in for it. Run the daemon on a host whose \gls{SpaceWire} interface
+is connected to the target's \gls{SpaceWire} debug port, start it at
+10 Mbit/s with the GRESB option and point \cmd{uviemon} at the bridge's TCP
+data port. The bridge encapsulates the \gls{RMAP} transactions in
+\gls{GRESB} frames and forwards them over the \gls{SpaceWire} interface, so
+no hardware \gls{GRESB} endpoint is needed.
+
+The bridge options used for this are:
+
+\begin{description}[style=nextline]
+	\item[\cmd{-c <channel>}] selects the \gls{SpaceWire} interface channel
+		on the host.
+	\item[\cmd{-S 10}] sets the link rate to 10 Mbit/s.
+	\item[\cmd{-G [link]}] enables \gls{GRESB} protocol handling on the
+		selected virtual link; link 0 is the default and \cmd{-G1}
+		selects virtual link 1.
+	\item[\cmd{-p <port>}] selects the TCP data port for \cmd{uviemon};
+		the default is 1234.
+\end{description}
+
+In the recorded two-board setup one host interface device carries both
+targets on separate channels, and the two bridge processes stay running
+side by side:
+
+\Needspace*{8\baselineskip}
+\begin{lstlisting}
+spw_bridge -c 1 -S 10 -G          # GR712RC, virtual link 0, port 1234
+spw_bridge -c 2 -S 10 -G1 -p 1244 # GR740, virtual link 1, port 1244
+\end{lstlisting}
+
+The matching host commands are \cmd{uviemon --rmap 127.0.0.1:1234} for the
+GR712RC and \cmd{uviemon --rmap 127.0.0.1:1244} for the GR740. A different
+host channel or data port follows the host wiring; the port passed to
+\cmd{--rmap} must match \cmd{-p}.
+
+\subsection{Enabling the Target Link}
+
+The target-side \gls{SpaceWire} port must be running before the \gls{GRESB}
+endpoint can carry \gls{RMAP} transactions. The \gls{GR712RC} and the
+GR-CPCI-GR740 require different preparation.
+
+\subsubsection{GR712RC}
+
+After a reset or power cycle, the boot PROM leaves GRSPW0 clocked but with
+its autostart bit clear and its link clock divisor at zero. Apply the two
+writes below over the JTAG link before opening the \gls{RMAP} session:
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> wmem 0x80100800 0xA0010006
+uviemon> wmem 0x8010080C 0x00000909
+\end{lstlisting}
+
+The first write sets the autostart bit of the GRSPW0 control register, and
+the second selects the clock divisor for a 10 Mbit/s \gls{SpaceWire} link.
+The link status register at \cmd{0x80100804} then reads \cmd{0x00A00000}
+(Run). The \gls{GR712RC} supports RMAP only on SpaceWire links 0 and 1, so
+use GRSPW0 (link 0) or the link 1 core.
+
+\subsubsection{GR-CPCI-GR740}
+
+On the GR-CPCI-GR740, connect the \gls{SpaceWire} cable to the J2a SPW-DSU
+debug link connector, not to the router ports J2b to J2i. The connector and
+jumper settings are given in the GR-CPCI-GR740 development board user's
+manual \cite{GR740BOARDUM}. Two jumper changes are required:
+
+\begin{itemize}
+	\item install JP7 jumpers 1-2 and 3-4 for the SPW-DSU receiver;
+	\item move JP11 jumpers 9 and 10 to position C-D to connect
+		PROMIO\_ADDR19/18 to SPWDCL\_DBG\_TXD/TXS for J2a.
+\end{itemize}
+
+The pin multiplexer still resets to PROM mode, so the two debug transmit
+pins must be switched to their alternate function after every reset or
+power cycle. Write the FTMEN register over the JTAG link:
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> wmem 0xFFA0B000 0x003FCFFF
+\end{lstlisting}
+
+The value clears bits 13 and 12 of the reset value \cmd{0x003FFFFF} of
+FTMEN at \cmd{0xFFA0B000}, selecting the \cmd{SPWD\_TXD} and
+\cmd{SPWD\_TXS} alternate functions for PROMIO\_ADDR19/18. With JP11 in
+position C-D the flash address lines A19 and A18 are held low, so a boot
+image must remain below 256 kbyte. The GR740 GRSPW0 otherwise resets ready
+for RMAP with the RMAP target enabled, autostart set and default address
+\cmd{0xFE}. Its link status at \cmd{0xE4000004} must read \cmd{0x00A00000}
+(Run).
+
 \subsection{Using the Link}
 
 Point \cmd{uviemon} at the \gls{RMAP} server of the endpoint:
