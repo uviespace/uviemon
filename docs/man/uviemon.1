@@ -1,0 +1,278 @@
+.TH UVIEMON 1 "2026-12-16" "uviemon 0.1.0" "User Commands"
+.SH NAME
+uviemon \- low-level debug monitor for LEON/SPARC processors
+.SH SYNOPSIS
+.B uviemon
+[\fIOPTIONS\fR]
+.SH DESCRIPTION
+.B uviemon
+is a low-level debug monitor for LEON/SPARC processors. It reaches the
+on-chip Debug Support Unit (DSU) of a target over a JTAG link driven through
+an FT2232H USB bridge, an RMAP link over SpaceWire through a GRESB endpoint,
+or the Ethernet Debug Communication Link (EDCL) of a GRETH core. It provides
+an interactive console that reads and writes target memory, inspects and
+modifies processor and AMBA state, loads and verifies program images, runs
+programs, and inspects GRLIB IP cores.
+.PP
+The supported processor families are the GR712RC, the GR740 and the GR716
+family (GR716 and GR716B).
+.PP
+The monitor must be started with at least one option. A session that gives no
+transport option uses the JTAG link and cable index 0. Invoking
+.B uviemon
+with no arguments prints
+.B No command specified.
+and exits with status 1.
+.PP
+Long options are written with two dashes. The switches
+.BR \-ni ,
+.BR \-nb ,
+.B \-edac
+and
+.B \-u
+are accepted as alternate spellings of
+.BR \-\-no\-init ,
+.BR \-\-no\-break\-on\-traps ,
+.B \-\-edac
+and
+.BR \-\-uart ,
+respectively. The optional arguments of
+.BR \-\-ftdi ,
+.BR \-\-rmap ,
+.B \-u / \-\-uart
+and
+.B \-\-eth
+may be attached with an equals sign or given as the following non-option word;
+a word after
+.B \-\-ftdi
+is consumed only when it is a valid backend name.
+.SH OPTIONS
+.TP
+.B \-\-help
+Print the list of command-line switches and exit.
+.TP
+.B \-\-info
+Print the programme name, source URL, version number and selected JTAG
+driver library information, then exit.
+.TP
+.B \-\-jtag\-list
+List the attached FTDI JTAG cables and exit. The listed indices are the
+values accepted by
+.BR \-\-jtag\-cable .
+.TP
+.BI \-\-jtag\-cable\ num
+Open the JTAG cable with the zero-based index
+.IR num .
+The default index is 0.
+.TP
+.BI \-\-batch\ file
+Run the commands in
+.I file
+at start-up before the interactive console. The file uses the same syntax
+as the console. If it cannot be opened, the monitor prints an error and
+exits with status 1 before connecting to the target.
+.TP
+.BI \-\-execute\ command
+Run
+.I command
+at start-up after the target has been opened and the initial attach has
+completed, before any
+.B \-\-batch
+file and before the interactive console.
+.TP
+.B \-\-echo
+Echo each command read from a batch file before it is executed.
+.TP
+.BI \-\-ftdi\ [libftdi|d2xx]
+Select the FTDI transport backend. The default is
+.BR libftdi ,
+which is also selected by a bare
+.BR \-\-ftdi .
+The
+.B d2xx
+backend is available only when it was built in from a locally installed
+vendor driver.
+.TP
+.B \-\-d2xx
+Select the FTDI D2XX transport backend when it was built in.
+.TP
+.BI \-\-ftdifreq\ div
+Set the FTDI JTAG test-clock divisor. The value must be between 0 and 65535
+and gives a test clock of 60 MHz / (2 * (1 + \fIdiv\fR)). The default
+divisor is 4, which selects a 6 MHz test clock.
+.TP
+.BI \-\-rmap\ [HOST[:PORT]]
+Use the RMAP debug link through a GRESB endpoint. Without an argument the
+backend uses
+.BR localhost:1234 .
+The port must be between 1 and 65535. The host is resolved by the host
+system.
+.TP
+.BI \-\-eth\ [ip]
+Use the Ethernet EDCL debug link to the target with IPv4 address
+.IR ip .
+Without an argument the backend uses 192.168.0.51.
+.TP
+.BI \-\-eth\-bufsize\ kB
+Force the host-side EDCL total buffer size in kilobytes. The value must be
+one of 1, 2, 4, 8, 16, 32 or 64; the default is 1. The buffer bounds the
+data payload of a single EDCL request. This option sets only the host-side
+request limit; it neither reads nor changes the target's EDCL buffer
+configuration. The
+.B edcl
+console command reports the buffer size read from the GRETH core, and the
+host value should match it.
+.TP
+.BR \-ni ", " \-\-no\-init
+Attach without the target initialisation. The plug and play information is
+read and the devices are detected, but the memory and register state of a
+running target is left undisturbed.
+.TP
+.BR \-nb ", " \-\-no\-break\-on\-traps
+Leave the cores running when they take an error trap instead of entering
+debug mode. The break-on-error-traps bit of the DSU control register is not
+set.
+.TP
+.BR \-edac ", " \-\-edac
+Enable EDAC in the memory controllers that support it.
+.TP
+.B \-u [\fInum\fR], \-\-uart [\fInum\fR]
+Forward the console I/O of APBUART
+.I num
+to this console. The index is zero-based and follows the order of the
+.B info sys
+report. Without an argument the first UART, index 0, is selected. The
+.B forward
+command enables, disables or reconfigures the forwarding at run time.
+.SH CONSOLE
+After start-up and target attach the monitor prints
+.B Ready.
+and presents the
+.B uviemon>
+prompt. The console is line-oriented and uses GNU readline for line
+editing and history.
+.PP
+Tokens are separated by spaces or tabs. Single or double quotes may enclose
+a token, in which case the quotes are removed and the enclosed spaces,
+semicolons and hash marks are kept as part of the token. A semicolon
+separates several commands on one line and runs them from left to right. A
+hash mark that starts a word comments the rest of the line; a hash mark
+inside a word is part of that word.
+.PP
+A command receives at most 16 parameters of up to 255 characters each.
+Parameters beyond the sixteenth and characters beyond the 255-character
+limit are silently dropped before the command runs.
+.PP
+The console numeric parser accepts a decimal value or a hexadecimal value
+with a
+.B 0x
+prefix; a leading zero is decimal, not octal. The direct integer parser of
+the memory, virtual-memory and MDIO commands also accepts the
+.B 0b
+and
+.B 0o
+prefixes, a leading zero for octal, a leading sign and surrounding
+whitespace. Use an explicit
+.B 0x
+prefix or a decimal value without a leading zero when the base must be
+unambiguous.
+.PP
+The
+.B help
+command lists the available commands, and
+.BR "help command" " prints the detailed help of one command."
+.SH COMMANDS
+The console commands are grouped as follows:
+.TP
+.B Console and session
+help, echo, batch, exit, quit, shell, nolog, usrsh, lua, import.
+.TP
+.B Target and board information
+scan, ambapp, info.
+.TP
+.B Memory and program images
+mem, memh, memb, wmem, wmemh, wmemb, wmems, vmem, vmemh, vmemb, vwmem,
+vwmemh, vwmemb, vwmems, load, bload, verify, dump, bdump, wash.
+.TP
+.B Run control
+reset, run, go, cont, step, attach, detach, cpu, ep, stack, bt.
+.TP
+.B Processor, trace and performance
+reg, float, leon, disassemble, inst, ahb, hist, tmode, symbols, perf.
+.TP
+.B Memory management
+mmu, va, walk.
+.TP
+.B Board configuration
+irq, timer, grcg, mcfg1, mcfg2, mcfg3, cctrl, iccfg, dccfg, icache,
+dcache, l2cache, sdcfg1.
+.TP
+.B GRLIB cores and Ethernet
+spwrtr, iommu, scrub, at, phyaddr, edcl, mdio, wmdio, forward.
+.PP
+The
+.B lua
+and
+.B import
+commands are present only in a build made with Lua support. The full
+command reference with synopses, options and examples is in the user manual.
+.SH FILES
+.TP
+.I .uviemon_history
+Command history in the current working directory of the process. It is
+loaded at start-up and appended after each interactive line. The file name
+is fixed; there is no option to select another history path.
+.TP
+.I /tmp/.uviemon_timelock_NNN
+If this file exists when the monitor starts, the session ends after the
+number of seconds given by the decimal suffix NNN. Remove the file to
+disable the limit.
+.SH EXIT STATUS
+.TP
+.B 0
+Normal termination, including a session ended with
+.B exit
+or
+.BR quit ,
+and the informational switches
+.BR \-\-help ,
+.B \-\-info
+and
+.BR \-\-jtag\-list .
+.TP
+.B 1
+A usage error, a missing or unreadable batch file, a failure to open or use
+the target, or a failed Lua script or extension import at session end.
+.SH EXAMPLES
+.nf
+uviemon \-\-jtag\-list
+uviemon \-\-jtag\-cable 0
+uviemon \-\-jtag\-cable 0 \-\-ftdifreq 4
+uviemon \-\-rmap 127.0.0.1:1234
+uviemon \-\-eth 192.168.0.51 \-\-eth\-bufsize 4
+uviemon \-\-jtag\-cable 0 \-\-batch run.cmd
+uviemon \-\-eth \-\-execute "info sys"
+.fi
+.SH NOTES
+The D2XX vendor driver and its transport backend are not part of the
+uviemon distribution. The backend can be built only when the vendor driver
+is available locally.
+.SH CREDITS
+.nh
+Matthias Rosezky developed the original version of uviemon as part of his
+Bachelor thesis, based on initial research by Armin Luntzer.
+Johann Böhm <johann.boehm@univie.ac.at> was the maintainer of the original
+version.
+This implementation is a full re-write maintained by Armin Luntzer
+<armin.luntzer@univie.ac.at>.
+.hy
+.SH SEE ALSO
+The full user manual,
+.IR UVIEMON-UVIE-UM-001.pdf ,
+is installed under
+.I share/doc/uviemon
+and is also available in the
+.I docs/usermanual
+directory of the source distribution. The project source is at
+.UR https://github.com/uviespace/UVIEMON
+.UE .

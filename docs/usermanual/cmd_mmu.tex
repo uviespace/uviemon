@@ -1,0 +1,95 @@
+\clearpage
+
+\section{Memory Management Commands}\label{sec:cmd-mmu}
+
+These commands read and set the registers of the SPARC reference
+memory-management unit (\gls{SRMMU}), translate virtual addresses through it and
+list the mappings of a context.
+
+\begin{cmdref}{mmu}
+\cmdsyn{mmu [cpu\#]}
+\cmdsyn{mmu mctrl|ctxptr|ctx value [cpu\#]}
+\cmdsyn{mmu va [-v] vaddr [ctx] [cpu\#]}
+\cmdsyn{mmu walk [-v] vaddr [ctx] [cpu\#]}
+\cmdsyn{mmu table [-v] [ctx] [cpu\#]}
+\item[Purpose] Show or set the \gls{SRMMU} registers and translate virtual
+	addresses.
+\item[Description] Without a subcommand, prints the control register, the
+	context register, the context-table pointer, the fault status register and
+	the fault address register of the active processor. The subcommands
+	\cmd{mctrl}, \cmd{ctxptr} and \cmd{ctx} store \cmd{value} in the named
+	register and print the resulting register set. The optional \cmd{cpu\#}
+	selects the processor.
+\item[Subcommands]
+	\begin{itemize}
+		\item \cmd{va [-v] vaddr [ctx] [cpu\#]} translates \cmd{vaddr} and
+			prints the physical address together with the access bits.
+			With \cmd{-v} it prints the walk output before the
+			translation. When \gls{SRMMU} translation is disabled, the
+			address is printed unchanged with the state \cmd{Disabled},
+			and the verbose form prints nothing.
+		\item \cmd{walk [-v] vaddr [ctx] [cpu\#]} prints the page-table
+			entries read for \cmd{vaddr}, followed by the translation.
+			The \gls{SRMMU} must be enabled; otherwise the command reports
+			\cmd{MMU disabled!}. The \cmd{-v} option is accepted and
+			changes nothing.
+		\item \cmd{table [-v] [ctx] [cpu\#]} lists the valid mappings of
+			\cmd{ctx}. Without \cmd{-v} contiguous virtual and physical
+			pages with the same access bits are merged into one line with
+			a page count; with \cmd{-v} every page is printed on its own
+			line together with the dirty and referenced flags.
+	\end{itemize}
+\item[Options]
+	\begin{itemize}
+		\item \cmd{-v} prints the walk output of \cmd{va}, or one line per
+			page for \cmd{table}. The option may appear anywhere and
+			\cmd{-{}-} ends the option list.
+	\end{itemize}
+\item[Context] The optional \cmd{ctx} selects a context instead of the
+	context register. A negative value selects the context register of the
+	processor.
+\item[Example]
+\Needspace*{7\baselineskip}
+\begin{lstlisting}
+uviemon> mmu
+uviemon> mmu mctrl 0x00000001
+uviemon> mmu va 0x40000000
+uviemon> mmu table -v 0
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{va}
+\cmdsyn{va [-v] vaddr [ctx] [cpu\#]}
+\item[Purpose] Translate a virtual address.
+\item[Description] Walks the \gls{SRMMU} page tables of the active processor, or
+	of the processor named by \cmd{cpu\#}, and prints the physical address that
+	\cmd{vaddr} maps to together with the access bits. The optional \cmd{ctx}
+	selects a context instead of the context register; a negative value
+	selects the context register. With \cmd{-v} the walk output is printed
+	before the translation. When \gls{SRMMU} translation is disabled, the
+	address is printed unchanged with the state \cmd{Disabled}, and the
+	verbose form prints nothing.
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> va 0x40000000
+uviemon> va -v 0x40000000
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{walk}
+\cmdsyn{walk [-v] vaddr [ctx] [cpu\#]}
+\item[Purpose] Walk the page table for an address.
+\item[Description] Walks the \gls{SRMMU} page tables of the active processor, or
+	of the processor named by \cmd{cpu\#}, and prints every page-table entry
+	read, followed by the physical address and the page access permissions.
+	The optional \cmd{ctx} selects a context instead of the context register;
+	a negative value selects the context register. The \gls{SRMMU} must be
+	enabled; otherwise the command reports \cmd{MMU disabled!}. The \cmd{-v}
+	option is accepted and changes nothing.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> walk 0x40000000
+\end{lstlisting}
+\end{cmdref}

@@ -1,0 +1,459 @@
+\chapter{Worked Sessions}\label{cha:examples}
+
+This chapter shows a number of sessions, from the first connection to a complete
+debug run. Every section states what the session is for, gives the commands as
+they are entered at the prompt or written in a batch file, and explains what the
+monitor does with them. The output of a command depends on the connected target;
+what the examples fix is the order of the commands, the choice of debug link and
+the switches that each step needs.
+
+The sessions use the JTAG link, which is the default. The \gls{RMAP} and
+\gls{EDCL} links are described in \nameref{cha:backends} and are selected in the
+same way; a session written for one link runs over the others without change.
+
+\section{A First Connection over JTAG}
+
+The JTAG link is the default transport. The first step is to learn which cable
+index the host sees and then to open that cable:
+
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+$ uviemon --jtag-list
+$ uviemon --jtag-cable 0
+\end{lstlisting}
+
+The \cmd{--jtag-list} switch prints the attached \gls{FTDI} cables and exits; the
+index it prints is the argument of \cmd{--jtag-cable}. Without
+\cmd{--jtag-cable}, \cmd{uviemon} opens cable index 0. The cable and the JTAG
+clock speed are a property of the bench, so the start-up line is usually kept in
+a shell alias or a start-up command. The test clock is set with the \cmd{--ftdifreq}
+divisor, which defaults to 4. After the attach the console presents the prompt
+and the session can begin:
+
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> scan
+uviemon> info sys
+\end{lstlisting}
+
+The \cmd{scan} command measures the instruction register length and sweeps
+the instruction opcodes of the device on the chain, listing every opcode
+that answers with a non-zero data register length; the \gls{GR712RC} has an
+instruction register of six bits. The JTAG connection itself reads the
+identification code \cmd{0x00712649} of the \gls{GR712RC}, and the CPU type
+is derived from the \gls{AMBA} plug and play records. The \cmd{info sys}
+command prints the inventory of the system, and the names it prints are the
+\cmd{devname} arguments that the rest of the session uses.
+
+\section{Enumerating the System}
+
+Once the link is open, the target is examined before any image is loaded. The
+three inventory commands answer three different questions:
+
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> scan            # sweep the JTAG instruction opcodes
+uviemon> ambapp          # which AMBA plug and play devices are present
+uviemon> info sys        # the system configuration, with device names
+\end{lstlisting}
+
+The \cmd{ambapp} command walks the \gls{AMBA} plug and play area and prints the
+vendor, device and version of every device. The \cmd{info sys} command prints the
+same devices with their instance names, for example \cmd{cpu0}, \cmd{grspw0} or
+\cmd{mctrl0}, and the address ranges and interrupt numbers of each. From this
+point the device commands locate their core by the name \cmd{info sys} printed;
+\cmd{timer}, \cmd{grcg}, \cmd{spwrtr} and \cmd{at} take that name as their
+trailing argument when a system carries more than one core of a kind.
+
+The board peripherals are read after the inventory:
+
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> timer
+uviemon> grcg clkinfo
+uviemon> irq reg
+\end{lstlisting}
+
+The \cmd{timer} command prints the configuration and the register state of a
+timer core, the \cmd{grcg clkinfo} subcommand prints the clock-gating
+registers and, on the \gls{GR740}, the gate decode with one row per gate, and
+the \cmd{irq reg} subcommand prints the interrupt controller registers. The
+\cmd{info sys} inventory marks a core whose clock gate is closed as
+\cmd{Device is clockgated}; a core that answers \cmd{Device not found!}
+despite being part of the board may be held by a closed clock gate.
+
+\section{Reading and Writing Memory}
+
+The memory commands are the ones a session uses most. A read states the address
+and, optionally, a length in bytes:
+
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> mem 0x40000000 64
+uviemon> memh 0x40000000 16
+uviemon> memb 0x40000000 8
+\end{lstlisting}
+
+The three commands differ in the access width: \cmd{mem} reads 32-bit words,
+\cmd{memh} half-words and \cmd{memb} bytes. The length is in bytes in all three,
+so the \cmd{mem} line above prints sixteen words. The debug interface transfers
+32-bit words, so a narrower access reads the enclosing word and isolates the
+requested lane in the host; a 32-bit access is the cheapest one on every link.
+
+A large read is split into blocks with \cmd{-bsize} so that the console prints
+the listing as the data arrives instead of after the whole range was fetched:
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> mem -bsize 256 0x40000000 4096
+\end{lstlisting}
+
+The block size is never larger than the 1024 bytes of one debug-link read, so a
+larger value is clamped.
+
+Memory is written with the \cmd{wmem} family. Several values may follow the
+address and are stored at consecutive addresses:
+
+\Needspace*{7\baselineskip}
+\begin{lstlisting}
+uviemon> wmem 0x40000000 0xABCD1234 0xABCD1234
+uviemon> wmemh 0x40000000 0xABCD 0x1234
+uviemon> wmemb 0x40000000 0xAB 0xBC
+uviemon> wmems 0x40001000 hello
+\end{lstlisting}
+
+The \cmd{wmems} command writes a string together with its terminating NUL, and
+merges the bytes into the words that hold them so that the surrounding bytes keep
+their value. It is the command to use to fill a message buffer.
+
+Memory that holds \gls{SPARC} machine code is read back as instructions with the
+\cmd{disassemble} command:
+
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> disassemble 0x40000000 16
+uviemon> disassemble -r 0x40000000 0x40000040
+\end{lstlisting}
+
+Without an address the command disassembles at the current program counter;
+the first positional argument is an address and the optional second one a
+count of instructions, 16 by default. The \cmd{-r} form takes a half-open
+address range instead.
+
+A memory range is cleared or filled with the \cmd{wash} command, and two other
+commands move data between memory and a file:
+
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> wash 0x40000000 0x40000FFF 1
+uviemon> dump 0x40000000 32768
+uviemon> bdump 0x40000000 32768 ram.bin
+\end{lstlisting}
+
+The two-address form of \cmd{wash} sets every 32-bit word from the first address
+up to the second to the value, here 1. A bare \cmd{wash} clears every detected
+memory and is run by a small programme on the target where the design allows it,
+which is much faster than the link-level writes. The \cmd{dump} command
+stores the range in Motorola SREC format and \cmd{bdump} in raw binary; both take
+an optional file name and otherwise write \cmd{uviemon-dump.srec} and
+\cmd{uviemon-dump.bin}.
+
+\section{Loading and Running an Application}
+
+An application is uploaded with the \cmd{load} command, which decodes an ELF file
+and places its sections at their link addresses:
+
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> load hello_world
+uviemon> verify hello_world
+\end{lstlisting}
+
+A binary image that has no section table is uploaded with \cmd{bload}, which
+places the file at an address, or at the fixed SDRAM start address
+\cmd{0x40000000} when no address is given:
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> bload ramfs.cpio.gz 0x41000000
+\end{lstlisting}
+
+Both commands reinitialise the memory controllers that they write to before the
+upload, so that the memory-controller reset values are re-asserted. The
+\cmd{-nmcr} option suppresses that reset when the memory has already been
+prepared. The \cmd{verify} command compares the file against memory after the
+upload and reports any discrepancy; it is part of every upload session when the
+link is not fully trusted.
+
+The upload records the entry point of the application, and \cmd{run} starts
+execution there. The \cmd{run} command resets the active core into a known state,
+as \cmd{reset} does, so it is the command to start a fresh image:
+
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> load hello_world
+uviemon> run
+\end{lstlisting}
+
+A second parameter of \cmd{run}, an instruction count, is not supported and is
+refused. When the processor stops, \cmd{run} prints the trap status, so a clean
+application is recognised by a normal status and a crash by a trap status.
+The \cmd{go} command also resets the active core into a known state and starts
+execution from the entry point set with \cmd{ep}, the entry point of the last
+loaded application, or the base address of the detected \gls{RAM}; with an
+address argument it starts from that address instead. \cmd{cont} resets and
+starts the active processor in the same way and prints the per-core status
+again:
+
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> ep 0x40000000
+uviemon> go
+uviemon> cont
+\end{lstlisting}
+
+Execution is started with \cmd{cont}, while a target that has not been stopped
+by the debugger is examined with \cmd{attach}, which forces the processors
+into debug mode and reports their state. At the end of a session the
+\cmd{detach} command releases the processors and lets the target run on without
+the debugger:
+
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> attach
+uviemon> detach
+\end{lstlisting}
+
+\section{Debugging an Application}
+
+A running application is stopped with the \cmd{attach} command, which
+forces the processors into debug mode and reports their state. The
+\cmd{reg} command then prints the register window and the special-purpose
+registers; with a name it prints or sets a single register:
+
+\Needspace*{7\baselineskip}
+\begin{lstlisting}
+uviemon> attach
+uviemon> reg
+uviemon> reg pc
+uviemon> reg g1 2
+\end{lstlisting}
+
+The \cmd{bt} command prints the frame of the stopped processor, which is the
+program counter and the stack pointer of the innermost frame. The
+\cmd{disassemble} command then shows the instruction at the stop address, and
+\cmd{step} executes a number of instructions and prints the disassembly of each:
+
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> bt
+uviemon> disassemble
+uviemon> step 4
+\end{lstlisting}
+
+The \cmd{inst} command prints the instruction trace buffer and the \cmd{ahb}
+command the \gls{AHB} trace buffer; \cmd{hist} prints the two together, sorted by
+time. The tracing mode is set with \cmd{tmode}, which also controls whether an
+\gls{AHB} watchpoint stops the processor:
+
+\Needspace*{7\baselineskip}
+\begin{lstlisting}
+uviemon> tmode both
+uviemon> inst 10
+uviemon> ahb 20
+uviemon> hist 10
+\end{lstlisting}
+
+On a multi-processor target the per-core commands act on the active processor.
+The \cmd{cpu} command prints the state of every processor and selects the active
+one, and the trailing \cmd{cpuN} argument of the per-core commands overrides the
+selection for one command:
+
+\Needspace*{7\baselineskip}
+\begin{lstlisting}
+uviemon> cpu
+uviemon> cpu active 1
+uviemon> inst 10 cpu1
+uviemon> stack cpu1
+\end{lstlisting}
+
+On the \gls{GR712RC} the valid index range is 0 to 1, on the GR716 it is 0
+and on the \gls{GR740} it is 0 to 3.
+
+\section{Inspecting and Configuring the Board}
+
+The memory controllers of the \gls{GR712RC}, the GR716 and the \gls{GR740} are
+reinitialised from three stored reset values when \cmd{reset} runs, and the
+\cmd{mcfg1}, \cmd{mcfg2} and \cmd{mcfg3} commands show or set those values:
+
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> mcfg1
+uviemon> mcfg1 0x00000001
+uviemon> reset
+\end{lstlisting}
+
+A write through \cmd{mcfg1} writes the value, reads the register back, stores
+that read-back as the new reset value and prints it. The next \cmd{reset}
+re-asserts the stored read-back value.
+
+The cache and \gls{MMU} state is inspected with the configuration and translation
+commands:
+
+\Needspace*{8\baselineskip}
+\begin{lstlisting}
+uviemon> cctrl
+uviemon> cctrl flush
+uviemon> mmu
+uviemon> va 0x40000000
+uviemon> walk 0x40000000
+\end{lstlisting}
+
+The \cmd{cctrl flush} subcommand flushes both the instruction and the data cache,
+which is what a session does after it has written code into memory that the
+processor had already fetched. The \cmd{va} command translates one virtual
+address to a physical address and the \cmd{walk} command prints every level of
+the page-table walk; the \gls{MMU} must be enabled for the walk to succeed.
+
+The \cmd{--edac} switch is the board option that changes the configuration at
+attach time. It enables the error detection and correction of the memory
+controllers that support it:
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+$ uviemon --jtag-cable 0 --edac
+\end{lstlisting}
+
+Two other session switches change what the initial attach does rather than the
+configuration. The \cmd{--no-init} switch attaches without the destructive
+initialisation, which is the way to inspect a system that is already running and
+must not be disturbed. The \cmd{--no-break-on-traps} switch leaves the cores
+running when they take an error trap instead of stopping in the debugger, which
+is what a session that runs an operating system or a program that installs its
+own trap handlers needs:
+
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+$ uviemon --jtag-cable 0 --no-init
+$ uviemon --jtag-cable 0 --no-break-on-traps
+\end{lstlisting}
+
+\section{The SpaceWire Router}
+
+On a system that carries a \gls{SpaceWire} router, the \cmd{spwrtr} command
+inspects its registers and its routing table:
+
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> spwrtr info
+uviemon> spwrtr rt
+uviemon> spwrtr rt add -en 1 2
+\end{lstlisting}
+
+The \cmd{info} subcommand prints the register information of the router or of a
+single port; the \cmd{rt} subcommand prints the routing table of every port, or
+of a single port or range. The \cmd{rt add} and \cmd{rt remove} forms change the
+destination ports of one port; the \cmd{-en}, \cmd{-hd}, \cmd{-pr}, \cmd{-sr} and
+\cmd{-pd} options set or clear the corresponding routing-table bits. The trailing
+\cmd{spwrtr\#} argument selects the router when the system carries more than one.
+
+\section{Batch Files}
+
+A batch file holds a session that is run without typing. It is read with the same
+grammar as the prompt, so it contains comments, blank lines and several commands
+on a line exactly as an interactively typed line does. The \cmd{batch} verb runs
+a file from the console, the \cmd{--batch} switch runs a file at start-up, and a
+pasted block of lines runs as a short batch session.
+
+The console and session commands are the ones a batch file uses besides the
+debug commands. The \cmd{echo} command marks a stage of the session in the log,
+and the \cmd{batch} verb echoes each executed line when the \cmd{-echo} option is
+given:
+
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> echo beginning of session
+uviemon> batch -echo -prefix test: reset.batch
+\end{lstlisting}
+
+The \cmd{-prefix} option prints its string in front of each echoed line so that
+two interleaved sessions are told apart. The string is one console token; enclose
+it in single or double quotes when it contains spaces. It has no effect without
+\cmd{-echo}.
+
+A batch file may call another batch file, so a session is split into a master
+file and per-board files. A session file that loads and starts an application
+looks like this:
+
+\Needspace*{10\baselineskip}
+\begin{lstlisting}
+# prepare.batch -- load and start the hello application
+echo preparing target
+scan
+info sys
+load hello_world
+verify hello_world
+run
+\end{lstlisting}
+
+The same session is started at the command line with \cmd{--batch}, and the
+commands are echoed to the log with \cmd{--echo}:
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+$ uviemon --jtag-cable 0 --echo --batch prepare.batch
+\end{lstlisting}
+
+After the file has run, \cmd{--batch} leaves the prompt open, so the session
+continues interactively. A master file that calls the per-board files in turn
+lets each one carry its own preparation:
+
+\Needspace*{8\baselineskip}
+\begin{lstlisting}
+# master.batch -- run one session file per board
+echo GR712RC
+batch -echo -prefix 712: gr712rc.batch
+echo GR740
+batch -echo -prefix 740: gr740.batch
+\end{lstlisting}
+
+An \cmd{exit} or \cmd{quit} inside a file run by the \cmd{batch} verb stops that
+file and returns to the prompt. Only in a start-up batch file named by
+\cmd{--batch} does \cmd{exit} or \cmd{quit} end the whole console; a session
+file that is meant to end the console should therefore be the start-up file.
+
+\section{A Complete Session}
+
+The following session puts the pieces together for a debug run on the
+\gls{GR712RC} over JTAG. The goal is to load an application, arm the trace
+buffers, inspect the state and the trace buffer, and then leave the target
+running:
+
+\Needspace*{17\baselineskip}
+\begin{lstlisting}
+$ uviemon --jtag-cable 0 --ftdifreq 4
+uviemon> scan
+uviemon> info sys
+uviemon> load hello_world
+uviemon> verify hello_world
+uviemon> tmode both
+uviemon> run
+uviemon> reg
+uviemon> bt
+uviemon> disassemble
+uviemon> inst 10
+uviemon> ahb 20
+uviemon> detach
+uviemon> exit
+\end{lstlisting}
+
+Each step has a reason. The \cmd{--ftdifreq} divisor is set once for the bench.
+The \cmd{info sys} command confirms the target and the device names, and
+\cmd{scan} lists the JTAG instruction opcodes the target answers on. The
+\cmd{verify} command confirms the upload. The \cmd{tmode both}
+command arms the instruction and the \gls{AHB} trace before the run so that
+the trace covers the execution, and \cmd{run} starts the image. When the
+processor stops, \cmd{reg}, \cmd{bt} and \cmd{disassemble} show the stopped
+state and \cmd{inst} and \cmd{ahb} show how the processor arrived there. The
+target is left running with \cmd{detach}, so that the console can be closed
+with \cmd{exit} without stopping the target.

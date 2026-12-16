@@ -1,0 +1,43 @@
+/*
+ * SPDX-License-Identifier: ESA-PL-2.5
+ * Copyright (c) 2026 Armin Luntzer <armin.luntzer@univie.ac.at>
+ */
+
+#include <address_map.h>
+
+
+const uint32_t ADDRESSES[SUPPORTED_CPUS][DEFINED_ADDRESSES] = {
+	{0x40000000, 0x80000100, 0x90000000, 0x80000210, 0x80000000, 0x80000200},
+	{0x40000000, 0xFF900000, 0xE0000000, 0xFF904010, 0xFF903000, 0xFF904000},
+	{0x40000000, 0x80300000, 0x90000000, 0x80002010, 0x80000000, 0x80002000}
+};
+
+const uint32_t CPU_MAP[KNOWN_CPUS][3] = {
+	{DEV_GAISLER_LEON3DSU, 2,		    GR716},
+	{DEV_GAISLER_LEON3FT,  3,		    GR716},
+	{DEV_GAISLER_LEON3,    CPU_MAP_ANY_VERSION, GR712RC},
+	{DEV_GAISLER_LEON3DSU, CPU_MAP_ANY_VERSION, GR712RC},
+	{DEV_GAISLER_LEON4,    CPU_MAP_ANY_VERSION, GR740},
+	{DEV_GAISLER_LEON4DSU, CPU_MAP_ANY_VERSION, GR740},
+	{DEV_GAISLER_LEON3FT,  CPU_MAP_ANY_VERSION, GR712RC}
+};
+
+const char *CPU_NAMES[] = {"GR712RC", "GR740", "GR716"};
+
+static const struct soc_target soc_targets[SUPPORTED_CPUS] = {
+	[GR712RC] = {"GR712RC", GR712RC, 2, 0x40000000, 0x80000100,
+		     0x90000000, 0x80000210, 0x80000000, 0x80000200},
+	[GR740]   = {"GR740",   GR740,   4, 0x40000000, 0xFF900000,
+		     0xE0000000, 0xFF904010, 0xFF903000, 0xFF904000},
+	[GR716]   = {"GR716",   GR716,   1, 0x40000000, 0x80300000,
+		     0x90000000, 0x80002010, 0x80000000, 0x80002000},
+};
+
+
+struct soc_target soc_target_get(int cpu_type)
+{
+	if (cpu_type < 0 || cpu_type >= SUPPORTED_CPUS)
+		cpu_type = 0;
+
+	return soc_targets[cpu_type];
+}

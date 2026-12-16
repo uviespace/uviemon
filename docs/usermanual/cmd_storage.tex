@@ -1,0 +1,205 @@
+\clearpage
+
+\section{Mass-Storage Commands}\label{sec:cmd-storage}
+
+These commands move program images between the host and the target memory. The
+image loader decodes ELF files by default and binary files on request, and
+remembers the entry point of the last loaded application so that \cmd{run} can
+start it. The default binary load and verify address is the fixed value
+\cmd{0x40000000} carried by the target descriptor of all three supported CPU
+types; it is not derived from the detected SDRAM geometry, so pass an explicit
+address when the image is placed elsewhere.
+
+\begin{cmdref}{load}
+\cmdsyn{load [-binary] [-data] [-delay ms] [-bsize bytes] [-nmcr] [-wprot] filename [address] [cpu]}
+\cmdsyn{load clear [cpu]}
+\cmdsyn{load show [cpu]}
+\item[Purpose] Load an application into target memory.
+\item[Description] Uploads \cmd{filename} to the target. An ELF file is decoded
+	and its loadable sections are placed at their link addresses; a binary
+	file is placed at \cmd{address}, or at the fixed SDRAM start address
+	\cmd{0x40000000} when no address is given. The optional third positional
+	argument is a processor index written as a decimal or \cmd{0x}-prefixed
+	number (not the \cmd{cpuN} selector form); it is recorded with the file
+	and defaults to the active processor. The upload records the entry point
+	of the application for \cmd{run} and prints a progress bar and a summary
+	with the total size, the entry point and the image path.
+\item[Subcommands]
+	\begin{itemize}
+		\item \cmd{clear [cpu]} forgets the single record of the loaded
+			file; the optional argument is accepted and ignored.
+		\item \cmd{show [cpu]} prints the record of the loaded file: its
+			path, its entry point and the processor it belongs to. The
+			optional argument is accepted and ignored, and the stored
+			processor is printed. When nothing was loaded it reports
+			\cmd{No files have been loaded}.
+	\end{itemize}
+\item[Options]
+	\begin{itemize}
+		\item \cmd{-binary} treats the file as raw binary.
+		\item \cmd{-data} loads only the sections that hold data and skips
+			the executable (instruction) sections.
+		\item \cmd{-delay ms} inserts a delay between the written blocks.
+			When the delay is non-zero and no block size is given, every
+			block is 4 bytes; pass \cmd{-bsize} explicitly to keep a
+			larger block size with a delay.
+		\item \cmd{-bsize bytes} sets the block size of the writes. A block
+			is never larger than 4096 bytes.
+		\item \cmd{-nmcr} does not reinitialise the memory controllers that
+			are written to before the upload.
+		\item \cmd{-wprot} is accepted and has no effect; uviemon writes no
+			write-protection register.
+	\end{itemize}
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> load hello_world/hello_world
+uviemon> verify hello_world/hello_world
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{bload}
+\cmdsyn{bload [-delay ms] [-bsize bytes] [-nmcr] [-wprot] filename [address] [cpu]}
+\item[Purpose] Load a raw binary image into target memory.
+\item[Description] The same as \cmd{load} with the binary interpretation forced.
+	The file is placed at \cmd{address}, or at the fixed SDRAM start address
+	\cmd{0x40000000} when no address is given, and the memory controllers are
+	reinitialised unless \cmd{-nmcr} is given. The third positional argument
+	is the plain numeric processor index described for \cmd{load}. The
+	options are those of \cmd{load}; \cmd{-binary} is redundant.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> bload ramfs.cpio.gz 0x41000000
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{verify}
+\cmdsyn{verify [-binary] [-max num] [-bsize bytes] [-delay ms] [-nmcr] filename [address]}
+\item[Purpose] Verify that a file was uploaded correctly.
+\item[Description] Compares \cmd{filename} against the target memory. An ELF
+	file is compared against its linked addresses, a binary file against
+	\cmd{address}, or against the fixed SDRAM start address \cmd{0x40000000}
+	when no address is given. A mismatch prints \cmd{Verify error at address
+	...} for each differing word, and a summary reports the number of errors
+	or that the image verified without errors.
+\item[Options]
+	\begin{itemize}
+		\item \cmd{-binary} treats the file as raw binary.
+		\item \cmd{-max num} stops verifying after \cmd{num} errors.
+		\item \cmd{-bsize bytes} sets the read block size. A block is never
+			larger than 4096 bytes.
+		\item \cmd{-delay ms} inserts a delay between the read blocks. When
+			the delay is non-zero and no block size is given, every block
+			is 4 bytes; pass \cmd{-bsize} explicitly to keep a larger
+			block size with a delay.
+		\item \cmd{-nmcr} is accepted for option compatibility with
+			\cmd{load}; verification only reads target memory, so the
+			option has no effect.
+	\end{itemize}
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> load hello_world/hello_world
+uviemon> verify hello_world/hello_world
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{dump}
+\cmdsyn{dump [-binary] [-bsize bytes] [-append] address length [filename]}
+\item[Purpose] Dump target memory to a file.
+\item[Description] Stores \cmd{length} bytes starting at \cmd{address} to a
+	file in Motorola SREC format. The default file name is
+	\cmd{uviemon-dump.srec}. The command prints a progress bar and a summary
+	with the total size and the number of bytes written.
+\item[Options]
+	\begin{itemize}
+		\item \cmd{-binary} stores the data as a raw binary file instead of
+			SREC.
+		\item \cmd{-bsize bytes} sets the read block size.
+		\item \cmd{-append} appends to the file instead of truncating it
+			first.
+	\end{itemize}
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> dump 0x40000000 32768
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{bdump}
+\cmdsyn{bdump address length [filename]}
+\item[Purpose] Dump target memory to a binary file.
+\item[Description] Stores \cmd{length} bytes starting at \cmd{address} to a file
+	in raw binary format. The default file name is \cmd{uviemon-dump.bin}. It
+	is the same as \cmd{dump -binary}.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> bdump 0x40000000 32768
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{wash}
+\cmdsyn{wash [-delay ms] [-ahbram] [-sram] [-sdram] [-run-at addr] [-nocpu] [-nic] [-wprot] [start stop|+length [value]]}
+\item[Purpose] Clear memories, or set every word of a range to a value.
+\item[Description] Without a range, \cmd{wash} clears all detected memories. With
+	a \cmd{start} and \cmd{stop} address it sets every 32-bit word from
+	\cmd{start} up to and including \cmd{stop} to \cmd{value}, which defaults
+	to 0. A full wash is run by a small programme on the target where a core
+	is available, which is much faster than the link-level writes.
+	The on-target programme is used only for ranges that decompose into whole
+	16-byte steps: \cmd{start} and \cmd{stop} must be 16-byte aligned and the
+	range must cover at least 16 bytes, and a \cmd{+length} form starts on a
+	16-byte boundary with a length of at least 16 bytes and a multiple of 16,
+	with the range staying within the 32-bit address space.
+	Any other range, and every range with \cmd{-nocpu}, is written through
+	the debug link.
+	By default the programme is hosted outside the range being washed. The
+	bank switches select the host explicitly, so a range that covers a whole
+	bank, such as non-volatile MRAM attached to the SRAM region, can be
+	overwritten while the programme runs from another area.
+	The second range argument may be a length prefixed with \cmd{+}, for
+	example \cmd{0x40000000 +1k}. A length without a suffix is in bytes and
+	is rounded up to the next whole word; \cmd{k} selects KiB and \cmd{M}
+	selects MiB. With \cmd{-ahbram}, \cmd{-sram} or \cmd{-sdram} a single
+	\cmd{+length} starts at the beginning of the selected bank, so
+	\cmd{wash -sram +1k} clears its first KiB.
+\item[Options]
+	\begin{itemize}
+		\item \cmd{-delay ms} waits \cmd{ms} milliseconds after each
+			256-word chunk written through the debug link. It requires
+			\cmd{-nocpu}, because the on-target wash programme writes
+			at full speed.
+		\item \cmd{-ahbram} hosts the on-target wash programme in the on-chip
+			FT AHB SRAM.
+		\item \cmd{-sram} hosts the on-target wash programme in the SRAM
+			bank.
+		\item \cmd{-sdram} hosts the on-target wash programme in the SDRAM
+			bank.
+		\item \cmd{-run-at addr} hosts the on-target wash programme at
+			\cmd{addr}, which must be writable; the programme and its
+			stack use the 0x90 bytes at \cmd{addr} and the trap vectors
+			use the 0x1000 bytes below it. A start address and a stop
+			address or \cmd{+length} are required with this option. Only
+			one of \cmd{-ahbram}, \cmd{-sram}, \cmd{-sdram} and
+			\cmd{-run-at} may be given.
+		\item \cmd{-nocpu} writes through the debug link and does not start
+			the core; the range is written in chunks of up to 256
+			32-bit words.
+		\item \cmd{-nic} would disable the instruction cache. It is accepted
+			and has no effect; the register is not reachable over the
+			debug link.
+		\item \cmd{-wprot} would clear the write protection of the memory.
+			It is accepted and has no effect; the register is not
+			reachable over the debug link.
+	\end{itemize}
+\item[Example]
+\Needspace*{7\baselineskip}
+\begin{lstlisting}
+uviemon> wash
+uviemon> wash 0x40000000 0x40000FFF 1
+uviemon> wash 0x40000000 +1k
+uviemon> wash -sram +1k
+\end{lstlisting}
+\end{cmdref}

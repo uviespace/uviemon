@@ -1,0 +1,174 @@
+\chapter{Debug-Link Backends}\label{cha:backends}
+
+\section{The Debug Interface Layer}
+
+Every console command reaches the target through a backend, a software driver
+of one of the three debug links. The backend presents the target as a bus that
+the commands read and write: the memory commands, the register commands and
+every \gls{GRLIB} core command are written against that bus and are therefore
+independent of the physical link. The link is chosen once, at start-up, with a
+command line switch, and it is fixed for the rest of the session.
+
+The three links are:
+
+\begin{description}[style=nextline]
+	\item[JTAG] the direct boundary-scan link through an FT2232H \gls{USB}
+		bridge. It is the default link: when at least one command-line
+		switch is given and no transport switch is present, the session
+		opens the JTAG link. A bare \cmd{uviemon} invocation with no
+		switches at all prints \cmd{No command specified.} and exits with
+		status 1.
+	\item[\gls{RMAP}] the register access protocol of the \gls{SpaceWire}
+		standard, carried between the host and a \gls{GRESB} endpoint over a
+		\gls{SpaceWire} link.
+	\item[\gls{EDCL}] the Ethernet debug link of a \gls{GRETH} core,
+		carried over \gls{UDP}.
+\end{description}
+
+The interface of all three backends transfers 32-bit words. A narrower access
+is split into a lane transfer by the command that issues it: the enclosing word
+is read, the requested lane is isolated, and the result is assembled in the
+host. A command therefore issues as many transfers as its width requires, and a
+32-bit transfer is the cheapest one on every link. A single JTAG transfer, a
+single \gls{RMAP} transaction and a single \gls{EDCL} datagram have different
+latencies, which the console reflects in how quickly a large memory command
+completes.
+
+\section{JTAG over the FT2232H Bridge}
+
+\subsection{Hardware}
+
+The JTAG debug link connects the host to the JTAG port of the target through an
+FT2232H dual \gls{USB} bridge \cite{FTDI2232H}. The bridge contains two
+multi-protocol synchronous serial engines (MPSSE), and \cmd{uviemon} drives one
+of them in the MPSSE mode to generate the JTAG clock and the four-wire scan of
+the IEEE 1149.1 test access port \cite{IEEE1149}. The target responds through
+its \gls{DSU}, which turns JTAG scan cycles into \gls{AHB} and \gls{APB}
+accesses.
+
+\subsection{Software Transport}
+
+Two host drivers are available for the bridge:
+
+\begin{description}[style=nextline]
+	\item[libftdi] the open-source libftdi1 driver. It is the default, selected
+		by the bare \cmd{--ftdi} switch or by the absence of any transport
+		switch.
+	\item[D2XX] the vendor driver, selected by \cmd{--ftdi d2xx} or by
+		\cmd{--d2xx}. It is not part of the uviemon distribution and is
+		built in only when the vendor driver is available locally
+		(\cmd{make -C src D2XX=1 FTDI\_DIR=<path-to-d2xx>}).
+\end{description}
+
+The two drivers are interchangeable for the operator; the choice is a site
+preference (which driver is installed and which one the cable's permissions
+allow).
+
+\subsection{Using the Link}
+
+List the attached cables first, then select one:
+
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon --jtag-list                      # enumerate the FTDI cables
+uviemon --jtag-cable 0                   # open the first cable
+\end{lstlisting}
+
+The cable index is the number printed by \cmd{--jtag-list}. The JTAG clock is
+set with \cmd{--ftdifreq}:
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon --jtag-cable 0 --ftdifreq 4
+\end{lstlisting}
+
+The divisor \cmd{div} sets the test clock to
+
+\[
+	\mathrm{TCK} = \frac{60\,\mathrm{MHz}}{2\,(1 + \mathrm{div})}
+\]
+
+with \cmd{div} between 0 and 65535. The default divisor is 4, which yields a
+6 MHz test clock. Lower the divisor for a fast link and raise it if a long cable
+makes the scan unreliable.
+
+\subsection{Identification}
+
+The JTAG identification code of a \gls{GR712RC} is \cmd{0x00712649} and its
+instruction register is six bits long. The \cmd{scan} command needs a JTAG link:
+it measures the instruction register length, then sweeps the instruction
+opcodes and lists every opcode that answers with a non-zero data register
+length, together with that length in bits. The sweep is capped at eight
+instruction bits.
+
+\section{RMAP over SpaceWire through GRESB}
+
+\subsection{Hardware and Topology}
+
+The \gls{RMAP} link carries the debug transactions as \gls{RMAP} packets
+\cite{ECSS5052C} over a \gls{SpaceWire} link \cite{ECSS5012C}, through a
+\gls{GRESB} endpoint \cite{GRESBUM}. Two endpoints are possible: a hardware
+\gls{GRESB} device on the target's \gls{SpaceWire} link, or the
+\cmd{spw\_bridge} daemon, a host-side bridge that speaks the same \gls{GRESB}
+protocol and serves it over TCP/IP, so that \cmd{uviemon} reaches the target
+over a TCP connection instead of a \gls{SpaceWire} interface of its own.
+
+\subsection{Using the Link}
+
+Point \cmd{uviemon} at the \gls{RMAP} server of the endpoint:
+
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon --rmap 127.0.0.1:1234
+uviemon --rmap                             # default localhost:1234
+\end{lstlisting}
+
+The switch takes an optional \cmd{HOST[:PORT]} argument; without it, the
+backend defaults to \cmd{localhost:1234}, where the \cmd{spw\_bridge} daemon
+listens. The port must be between 1 and 65535, and the host part names the
+machine that serves the endpoint.
+
+\section{Ethernet Debug Communication Link (EDCL)}
+
+\subsection{Hardware and Protocol}
+
+The \gls{EDCL} link reaches a \gls{GRETH} Ethernet MAC directly, without a
+\gls{SpaceWire} or JTAG interface. It carries read and write transactions in
+\gls{UDP} datagrams to a fixed \gls{EDCL} port on the target, using the wire
+format of the GR740 user manual \cite{GR740UM}. The \gls{GRETH} core must be
+clocked and its \gls{EDCL} transport enabled. The \cmd{grcg} command reports
+and controls the clock gate of a \gls{GRETH} core, and the \cmd{edcl} command
+reports the EDCL address of a reachable core and can write its EDCL IP and
+MAC registers once the core is reachable; see \nameref{sec:cmd-ipcore}.
+
+\subsection{Using the Link}
+
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon --eth 192.168.0.51               # talk EDCL to this address
+uviemon --eth                            # default address 192.168.0.51
+uviemon --eth 192.168.0.51 --eth-bufsize 4
+\end{lstlisting}
+
+The switch takes an optional target IP address; without it the backend defaults
+to \cmd{192.168.0.51}. The \cmd{--eth-bufsize} switch forces the total
+\gls{EDCL} buffer size in kilobytes and accepts 1, 2, 4, 8, 16, 32 or 64; the
+default is 1 kB. A larger buffer carries more words per datagram and reduces
+the number of round trips of a large memory command. The switch sets only the
+host-side request limit; it neither reads nor changes the target's EDCL buffer
+configuration. The \cmd{edcl} command prints the buffer size field read from
+the \gls{GRETH} core, and the host value should match it.
+
+\section{Choosing a Backend}
+
+\begin{description}[style=nextline]
+	\item[Use JTAG] when the target has a JTAG header and a cable is at hand.
+		It is independent of the target's clock gating, so it also serves as
+		the recovery path when a link has to be re-initialised.
+	\item[Use \gls{RMAP}] when the target is on a \gls{SpaceWire} link and the
+		JTAG header is not accessible, for example on a board inside an
+		assembly.
+	\item[Use \gls{EDCL}] when the target has an Ethernet interface and the
+		network is convenient, and neither JTAG nor \gls{SpaceWire} is
+		available.
+\end{description}

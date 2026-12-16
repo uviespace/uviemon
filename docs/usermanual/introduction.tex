@@ -1,0 +1,57 @@
+\chapter{Introduction}\label{cha:intro}
+
+\section{Purpose of the Document}
+
+This document is the user manual of \cmd{uviemon}, a debug monitor for the
+\gls{GRLIB} ecosystem. It describes how to connect \cmd{uviemon} to a
+target over one of its debug links, how to drive its console, which commands
+are available, and how those commands are used in a number of worked
+configurations. It addresses the operator who brings up, loads and inspects a
+LEON/\gls{SPARC} system.
+
+The manual documents the behaviour of the current \cmd{uviemon} source tree. It
+does not restate the architecture of the debug monitor or the internals of the
+\gls{DSU} and the debug links beyond what an operator needs in order to choose a
+link and interpret the output of a command. The command verbs and command-line
+switches are described in \nameref{cha:commands} and \nameref{cha:switches}.
+
+\section{Scope and Hardware Targets}
+
+\cmd{uviemon} is written for the following LEON/\gls{SPARC} processor
+families:
+
+\begin{description}[style=nextline]
+	\item[\gls{GR712RC}]
+		A dual-core LEON3FT \gls{SPARC} V8 processor with an on-chip
+		\gls{DSU} and an \gls{AMBA} on-chip interconnect
+		\cite{GR712UM}.
+	\item[\gls{GR740}]
+		A quad-core LEON4FT \gls{SPARC} V8 processor with an on-chip
+		\gls{DSU}, eight \gls{SpaceWire} router ports and an integrated
+		Ethernet interface \cite{GR740UM}.
+	\item[GR716 family]
+		The GR716 and GR716B, recognised as a third CPU type from
+		their LEON3FT and LEON3DSU plug and play entries as described
+		in \nameref{cha:overview}.
+\end{description}
+
+The monitor reaches these targets over one of three debug links: a JTAG link
+driven through an FT2232H \gls{USB} bridge, an \gls{RMAP} link over
+\gls{SpaceWire} through a \gls{GRESB} endpoint, or the \gls{EDCL} Ethernet
+debug link of a \gls{GRETH} core. The three links are described in
+\nameref{cha:backends}. The command set is otherwise independent of the link,
+although the link determines the width and the speed of a single memory access.
+
+\section{Organisation of the Document}
+
+This document is organised as follows. \nameref{cha:refdoc} lists the reference
+documents. \nameref{cha:terms} repeats the abbreviations and the special terms
+used throughout. \nameref{cha:overview} introduces the monitor, its build and
+its features. \nameref{cha:backends} describes the three debug links and how to
+bring each of them up. \nameref{cha:switches} lists the command line switches
+and \nameref{cha:console} explains the console, its grammar and its batch
+files. \nameref{cha:scripting} describes the optional Lua scripting
+integration. \nameref{cha:commands} is the command reference, one page per verb,
+grouped by purpose. \nameref{cha:examples}
+walks from a first connection to a number of complete sessions, including the
+batch files that drive them.

@@ -1,0 +1,329 @@
+\clearpage
+
+\section{Board Configuration Commands}\label{sec:cmd-board}
+
+These commands inspect and configure the on-chip peripherals of the target: the
+interrupt controller, the timers, the clock-gating unit, the memory controllers
+and the caches. Several of them name their device with the \cmd{devname} that
+\cmd{info sys} prints, for the systems that carry more than one core of a kind.
+
+\begin{cmdref}{irq}
+\cmdsyn{irq ctrl [index]}
+\cmdsyn{irq force irq [devname]}
+\cmdsyn{irq reg [devname]}
+\cmdsyn{irq route cpu ctrl [devname]}
+\cmdsyn{irq routing [devname]}
+\cmdsyn{irq tstamp [devname]}
+\cmdsyn{irq wdog [devname]}
+\item[Purpose] Inspect the interrupt controller and force interrupts.
+\item[Description] The subcommand \cmd{reg} prints the registers of the
+	controller. The subcommand \cmd{force irq} forces the interrupt line
+	\cmd{irq}, in the range 0 to 15. The subcommand \cmd{ctrl} prints the
+	selected internal controller register interface, or selects one by
+	\cmd{index}. The subcommands \cmd{routing}, \cmd{tstamp} and \cmd{wdog}
+	decode the routing, timestamp and watchdog extensions of an
+	\gls{IRQAMP} controller, and \cmd{route} routes a processor to an
+	internal controller. On a controller with several internal controllers
+	the device name carries the index of the internal controller in the
+	\cmd{devname::index} form; a plain device name uses the controller
+	selected by \cmd{ctrl}. The commands apply to the \gls{IRQMP} and
+	\gls{IRQAMP} controllers.
+\item[Example]
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> irq reg
+uviemon> irq force 3
+uviemon> irq route 0 1
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{timer}
+\cmdsyn{timer [devname]}
+\cmdsyn{timer reg [devname]}
+\item[Purpose] Show information about a timer device.
+\item[Description] Prints the prescaler value and reload, the configuration
+	register and, for every timer of the unit, the counter, the reload value
+	and the decoded control register of a GPTIMER or GRTIMER
+	core. Without a \cmd{devname} the first timer device of the system is
+	used; a device is named \cmd{gptimerN} or \cmd{grtimerN}, as listed by
+	\cmd{info sys}. The \cmd{reg} subcommand prints the register report of
+	the selected timer device instead, one line per register with its
+	address and value; without a \cmd{devname} the first timer device is
+	used.
+\item[Example]
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> timer
+uviemon> timer gptimer0
+uviemon> timer reg grtimer0
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{grcg}
+\cmdsyn{grcg ?grcg\#?}
+\cmdsyn{grcg clkinfo ?grcg\#?}
+\cmdsyn{grcg enable|disable number|all ?grcg\#?}
+\item[Purpose] Control the clock-gating unit.
+\item[Description] Without a subcommand or with \cmd{clkinfo}, prints the unlock,
+	clock-enable and reset registers of the \gls{GRCG} core and, on the
+	\gls{GR740}, the decode of their bits with one row per clock gate. The
+	gate rows are printed on the \gls{GR740} only; on the \gls{GR712RC} and
+	GR716 the registers are printed without a gate decode. The subcommands
+	\cmd{enable} and \cmd{disable} enable or disable the clock gate
+	\cmd{number}, or every gate with the keyword \cmd{all}; both print
+	nothing. The optional \cmd{grcg\#} name selects one unit by its
+	\cmd{info sys} instance name when the system carries more than one, and
+	defaults to the first.
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> grcg clkinfo
+uviemon> grcg disable 3
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{mcfg1}
+\cmdsyn{mcfg1 [value]}
+\item[Purpose] Show or set the first memory-controller reset value.
+\item[Description] The memory controllers of the \gls{GR712RC}, the GR716
+	and the \gls{GR740} are reinitialised from three stored reset values
+	when \cmd{reset} runs. Without a value, \cmd{mcfg1} prints the stored
+	reset value. With a \cmd{value}, it writes the value to the register,
+	reads the register back, stores the read-back value as the reset value
+	that \cmd{reset} will re-assert, and prints the read-back value. A
+	parameter that is not an integer is answered with \cmd{expected integer
+	but got "<string>"}.
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> mcfg1
+uviemon> mcfg1 0x00000001
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{mcfg2}
+\cmdsyn{mcfg2 [value]}
+\item[Purpose] Show or set the second memory-controller reset value.
+\item[Description] The same command as \cmd{mcfg1} on the second of the three
+	reset registers of the \gls{GR712RC}, GR716 and \gls{GR740} memory
+	controllers.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> mcfg2 0x00000001
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{mcfg3}
+\cmdsyn{mcfg3 [value]}
+\item[Purpose] Show or set the third memory-controller reset value.
+\item[Description] The same command as \cmd{mcfg1} on the third of the three
+	reset registers of the \gls{GR712RC}, GR716 and \gls{GR740} memory
+	controllers.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> mcfg3 0x00000001
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{cctrl}
+\cmdsyn{cctrl [options] [value] [cpu\#]}
+\cmdsyn{cctrl flush [cpu\#]}
+\item[Purpose] Show or set the cache control register and flush the caches.
+\item[Description] Without a value, prints the cache control register of the
+	active processor, or of the processor named by \cmd{cpu\#}; with a value it
+	sets the register and prints the read-back. The subcommand \cmd{flush}
+	flushes both the instruction and the data cache, and prints nothing.
+\item[Options]
+	\begin{itemize}
+		\item \cmd{-v} prints the register as a block with the field names
+			and values, after setting the register when a value is
+			given.
+		\item \cmd{-x} interprets \cmd{value} without writing the
+			register and requires the value. The register line shows
+			the full 64-bit value; the field table is printed only
+			together with \cmd{-v}.
+	\end{itemize}
+\item[Example]
+\Needspace*{7\baselineskip}
+\begin{lstlisting}
+uviemon> cctrl
+uviemon> cctrl -v
+uviemon> cctrl -x 0x008b800f
+uviemon> cctrl flush
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{iccfg}
+\cmdsyn{iccfg [value] [cpu]}
+\item[Purpose] Show or set the instruction-cache configuration register.
+\item[Description] Prints the instruction-cache configuration register of the
+	processor, or sets it to \cmd{value} and prints the read-back. The optional
+	second parameter \cmd{cpu} is a processor index written as a decimal or
+	\cmd{0x}-prefixed number (not the \cmd{cpuN} selector form) and defaults
+	to the active processor; with a single parameter that parameter is the
+	value.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> iccfg 0x0000000F
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{dccfg}
+\cmdsyn{dccfg [value] [cpu]}
+\item[Purpose] Show or set the data-cache configuration register.
+\item[Description] Prints the data-cache configuration register of the
+	processor, or sets it to \cmd{value} and prints the read-back. The optional
+	second parameter \cmd{cpu} is a processor index written as a decimal or
+	\cmd{0x}-prefixed number (not the \cmd{cpuN} selector form) and defaults
+	to the active processor; with a single parameter that parameter is the
+	value.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> dccfg 0x0000000F
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{icache}
+\cmdsyn{icache}
+\cmdsyn{icache way sindex [lindex] [windex value] [cpu\#]}
+\cmdsyn{icache enable|disable|flush [cpu]}
+\item[Purpose] Show or control the instruction cache of a processor.
+\item[Description] Without a subcommand, dumps every way of the instruction
+	cache of the active processor through the \gls{DSU}; the bare form takes
+	no processor selector. A column header
+	precedes the lines of every way, and every line is printed with its way
+	and line index, its tag address and its content, four 32-bit words per
+	row. The way form dumps way \cmd{sindex}, or its line \cmd{lindex} when
+	that is given, and writes \cmd{value} into word \cmd{windex} of the
+	line when the word/value pair is present. A negative \cmd{sindex} or
+	\cmd{lindex} dumps every way or every line; a write to a negative or
+	out-of-range way, line or word does nothing. The subcommand
+	\cmd{enable} or \cmd{disable}, or any boolean in their place, sets the
+	two-bit instruction cache state field of the cache control register and
+	reports the new state; the register is also written with \cmd{cctrl}.
+	The subcommand \cmd{flush} flushes the instruction cache and prints
+	nothing. The way form takes a trailing \cmd{cpu\#} selector; the
+	\cmd{enable}, \cmd{disable} and \cmd{flush} forms take an optional
+	numeric processor index (decimal or \cmd{0x}-prefixed, not \cmd{cpuN});
+	the active processor is used when it is absent.
+\item[Example]
+\Needspace*{7\baselineskip}
+\begin{lstlisting}
+uviemon> icache
+uviemon> icache way 0 1
+uviemon> icache disable
+  Instruction cache disabled
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{dcache}
+\cmdsyn{dcache}
+\cmdsyn{dcache way sindex [lindex] [windex value] [cpu\#]}
+\cmdsyn{dcache enable|disable|flush [cpu]}
+\item[Purpose] Show or control the data cache of a processor.
+\item[Description] The same command as \cmd{icache} on the data cache of the
+	active processor: a column header precedes the lines of every way, and
+	every line is printed with its way and line index, its tag address, its
+	snoop-tag value and its content. The bare form and the way form follow
+	the same selector rules as \cmd{icache}. The subcommands \cmd{enable},
+	\cmd{disable} and \cmd{flush} set the data cache state field of the
+	cache control register, or flush the data cache, and accept the same
+	optional numeric processor index.
+\item[Example]
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> dcache
+uviemon> dcache way 0 1
+uviemon> dcache flush
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{l2cache}
+\cmdsyn{l2cache}
+\cmdsyn{l2cache status}
+\cmdsyn{l2cache enable|disable [flushinvalidate]}
+\cmdsyn{l2cache ft [boolean]}
+\cmdsyn{l2cache wt [boolean]}
+\cmdsyn{l2cache hprot [boolean]}
+\cmdsyn{l2cache split boolean}
+\cmdsyn{l2cache invalidate|flushinvalidate}
+\cmdsyn{l2cache flush}
+\cmdsyn{l2cache flush all [mode]}
+\cmdsyn{l2cache flush mem address [mode]}
+\cmdsyn{l2cache flush direct address [mode]}
+\cmdsyn{l2cache hit}
+\cmdsyn{l2cache smode [boolean]}
+\cmdsyn{l2cache error}
+\cmdsyn{l2cache error reset|inject}
+\cmdsyn{l2cache error dcb [value]|tcb [value]}
+\cmdsyn{l2cache mtrr [index] [data]}
+\cmdsyn{l2cache lookup [address]}
+\cmdsyn{l2cache show tag [count] [start]}
+\cmdsyn{l2cache show data [way] [count] [start]}
+\item[Purpose] Show and control the level-2 cache controller.
+\item[Description] Without a subcommand, and with \cmd{status}, prints the
+	control register and the status register of the level-2 cache controller
+	at \cmd{0xf0000000} and the decode of their bits: the cache enable,
+	EDAC, Hprot, write-through and \gls{AHB} split bits, while the statistics
+	mode is reported as not supported.
+	The subcommands \cmd{enable} and \cmd{disable} write the cache enable bit
+	of the control register and print nothing. \cmd{disable} with
+	\cmd{flushinvalidate} flushes and invalidates every line and disables the
+	cache as one operation.
+	The subcommands \cmd{ft}, \cmd{wt} and \cmd{hprot} show the EDAC,
+	write-through and Hprot bits; a boolean writes the bit and prints its new
+	state. \cmd{split} writes the \gls{AHB} split bit of the access-control
+	register and prints nothing; a boolean is required.
+	The subcommands \cmd{invalidate} and \cmd{flushinvalidate} invalidate
+	every cache line, or flush and invalidate every line, and print what they
+	did. \cmd{flush} writes back every line. \cmd{flush all} flushes all
+	lines with the mode given, \cmd{flush mem} flushes the line that holds
+	the address, and \cmd{flush direct} flushes the line addressed through
+	the set and index register. The mode defaults to invalidate for
+	\cmd{flush all} and to invalidate and write-back for the one-line forms, and
+	every form prints the mode it used.
+	The subcommands \cmd{hit} and \cmd{smode} report that the hit statistics
+	are not supported and name \cmd{l4stat} instead.
+	The \cmd{error} group shows the error status and prints \cmd{No error
+	detected} when no error is stored; \cmd{error reset} clears the stored
+	error, \cmd{error inject} arms the check-bit injection, and \cmd{error
+	dcb} and \cmd{error tcb} show or set the data and tag check bits.
+	\cmd{mtrr} lists the memory type range registers four per line, or shows
+	or sets the register of the given index.
+	\cmd{lookup} reports whether the address hits a valid cache line, and on
+	a hit prints the way, tag, index, offset and the valid, dirty and LRU
+	fields. \cmd{show tag} and \cmd{show data} dump \cmd{count} tag entries
+	or cache lines from the given index, the data form for the given way.
+	Only the \gls{GR740} carries the controller, and every form of the
+	command reports \cmd{Device not found!} on another target.
+\item[Example]
+\Needspace*{8\baselineskip}
+\begin{lstlisting}
+uviemon> l2cache
+uviemon> l2cache ft
+  EDAC disabled
+uviemon> l2cache flushinvalidate
+  flush and invalidate all cache lines (copy-back)
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{sdcfg1}
+\cmdsyn{sdcfg1 [value]}
+\item[Purpose] Show or set the first SDRAM configuration register.
+\item[Description] Without a value, prints the first SDRAM configuration
+	register of the \gls{GR740} memory controller, at \cmd{0xffe00000}, and
+	with a \cmd{value} it writes the register and prints nothing. A
+	parameter that is not an integer is answered with \cmd{expected integer
+	but got "<string>"}. The command is available on the \gls{GR740} only
+	and reports \cmd{Device not found!} on another target.
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> sdcfg1
+uviemon> sdcfg1 0x00000002
+\end{lstlisting}
+\end{cmdref}

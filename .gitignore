@@ -1,0 +1,12 @@
+# build artifacts
+src/obj/
+src/uviemon
+*.o
+*.gcda
+*.gcno
+.uviemon_history
+# generated user manual build files
+docs/usermanual/usermanual.*
+!docs/usermanual/usermanual.tex
+# local scratch captures and logs
+tmp/

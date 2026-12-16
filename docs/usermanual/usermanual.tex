@@ -1,0 +1,120 @@
+\title{User Manual}
+\def \documentid {UVIEMON-UVIE-UM-001}
+\date{Issue 1.0, December 16, 2026}
+
+\newcommand\affil[1]{\textsuperscript#1}
+
+\def\preparedby {Armin Luntzer\affil{1}}
+\def\checkedby {Roland Ottensamer\affil{1}}
+\def\approvedby {Franz Kerschbaum\affil{1}}
+
+\def\affiliations{
+	\affil{1} Department of Astrophysics, University of Vienna
+}
+
+\input{shared/template/univie.tex}
+\input{shared/template/titlepage.tex}
+\input{shared/glossary.tex}
+
+\usepackage{xifthen}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=uvie-blue, urlcolor=uvie-blue}
+
+\usetikzlibrary{shapes.geometric}
+
+\usepackage{vhistory}
+
+\usepackage[giveninits=true]{biblatex}
+\addbibresource{shared/bibliography.bib}
+
+\usepackage{listings}
+\usepackage{needspace}
+
+\makeatletter
+\AddToHook{env/lstlisting/begin}{%
+	\global\let\lst@breakcurrindent\z@
+	\gdef\lst@breakshape{\@totalleftmargin \linewidth}%
+}
+\makeatother
+
+\lstdefinestyle{console}{
+  aboveskip=1.5\baselineskip,
+  belowskip=1.5\baselineskip,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  basicstyle=\small\ttfamily,
+  frame=single,
+  framerule=0.2pt,
+  xleftmargin=1em,
+}
+
+\lstdefinestyle{lua}{
+  language=[5.3]Lua,
+  keywordstyle=\bfseries\color{uvie-blue},
+  keywordstyle=[2]\color{uvie-burgundy},
+  keywordstyle=[3]\bfseries\color{uvie-orangered},
+  commentstyle=\itshape\color{uvie-gray},
+  stringstyle=\color{uvie-orangered},
+}
+
+\newenvironment{cmdref}[1]{%
+	\subsection{\texttt{#1}}%
+	\label{page:cmd:#1}%
+	\begin{description}[style=nextline, leftmargin=0pt, labelindent=0pt, labelwidth=0pt, font=\bfseries, itemsep=0.4em, topsep=0.4em]
+}{%
+	\end{description}%
+	\clearpage
+}
+
+\newcommand{\cmd}[1]{\texttt{#1}}
+\newcommand{\cmdsyn}[1]{\item[Synopsis] \texttt{#1}}
+
+\newtcolorbox{noteenv}{
+	colback=uvie-blue!5,
+	colframe=uvie-blue,
+	boxrule=0.4pt,
+	arc=0pt,
+	left=6pt,
+	right=6pt,
+	top=6pt,
+	bottom=6pt,
+}
+
+\usepackage{appendix}
+
+\begin{document}
+\lstset{style=console}
+
+\setmainfont{MyriadPro-SemiCondensed}
+\uvietitlepage%
+{uviemon --\\\mbox{A Debug Monitor for LEON/SPARC Systems}}%
+{\doctitle}%
+{shared/images/logo2.pdf}%
+{}\setmainfont{MyriadPro}
+
+\approvalpage
+
+\tableofcontents
+\newpage
+
+\begin{versionhistory}
+  \vhEntry{1.0}{16.12.2026}{AL}{initial version}
+\end{versionhistory}
+
+\clearpage
+
+\input{introduction.tex}
+\input{references.tex}
+\input{terms.tex}
+\input{overview.tex}
+\input{backends.tex}
+\input{switches.tex}
+\input{console.tex}
+\input{scripting.tex}
+\input{commands.tex}
+\input{examples.tex}
+
+\end{document}

@@ -1,0 +1,202 @@
+\clearpage
+
+\section{Run Control Commands}\label{sec:cmd-runctrl}
+
+These commands change the execution state of the target. They require the
+processors to be halted, which is the state \cmd{uviemon} leaves a target in
+after the initial attach.
+
+\begin{cmdref}{reset}
+\cmdsyn{reset}
+\item[Purpose] Return the core drivers to a known state.
+\item[Description] Resets the debug support unit state of the processors and
+	re-asserts the stored memory-controller reset values. The command prints
+	nothing on success; each surplus parameter is reported as an ignored
+	warning and the reset still runs.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> reset
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{run}
+\cmdsyn{run [address]}
+\item[Purpose] Start execution of the loaded application.
+\item[Description] Resets the active core into a known state and starts
+	executing on it. Without an \cmd{address}, execution starts at the
+	per-processor entry point set with \cmd{ep} when one is set, otherwise at
+	the entry point of the last loaded application, or at the base address of
+	the detected \gls{RAM} when no entry point is set. A second parameter, an
+	instruction count, is refused with \cmd{The instruction count is not
+	supported}. When the processor stops, the trap status is printed: a
+	completed run, a hardware trap with its code and description, or a software
+	trap instruction.
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> load hello_world/hello_world
+uviemon> run
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{go}
+\cmdsyn{go [address]}
+\item[Purpose] Start execution from the entry point or a given address.
+\item[Description] Resets the active core into a known state and starts
+	executing on it, as \cmd{run} does. Without an address, execution starts
+	from the per-processor entry point set with \cmd{ep} when one is set,
+	otherwise from the entry point of the last loaded application, or from the
+	base address of the detected \gls{RAM} when no entry point is set; with an
+	address it starts from \cmd{address}. The trap status of the active
+	processor is printed as a \cmd{CPU <n>: IU in error mode (tt = 0x..)}
+	line.
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> ep 0x40000000
+uviemon> go
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{cont}
+\cmdsyn{cont}
+\item[Purpose] Start the active processor and print the per-core status.
+\item[Description] Resets and starts execution of the active processor in the
+	same way as \cmd{run}, using the per-processor entry point set with
+	\cmd{ep} when one is set, otherwise the entry point of the last loaded
+	application, or the base address of the detected \gls{RAM} when no entry
+	point is set. When the processor stops, prints the status of each core:
+	the trap status for the active core and \cmd{Power down mode} for the
+	others.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> cont
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{step}
+\cmdsyn{step [count] [cpu\#]}
+\item[Purpose] Single-step the processor.
+\item[Description] Executes \cmd{count} instructions, one at a time, and prints
+	the address, the opcode and the disassembly of each executed instruction.
+	The count defaults to 1; the optional \cmd{cpu\#} selects the processor, the
+	default being the active one. The disassembly is produced by the host
+	disassembler. A powered-down processor is reported and the step is
+	aborted.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> step 4
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{attach}
+\cmdsyn{attach}
+\item[Purpose] Attach the debugger to a running target.
+\item[Description] Forces the processors into debug mode, reads their state and
+	reports it per core: \cmd{Power down mode}, an IU exception or error mode
+	with the trap code and its description, or a stopped core, followed by the
+	disassembly of the instruction at the program counter. It is the way to
+	stop a target that is already running.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> attach
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{detach}
+\cmdsyn{detach}
+\item[Purpose] Detach the debugger and resume the target.
+\item[Description] Releases the processors and resumes their execution, so the
+	target runs on without the debugger.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> detach
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{cpu}
+\cmdsyn{cpu}
+\cmdsyn{cpu enable|disable [cpuid]}
+\cmdsyn{cpu active cpuid}
+\cmdsyn{cpu count}
+\item[Purpose] Control the processors of a multi-processor system.
+\item[Description] Without a parameter, prints one line per processor with its
+	state (\cmd{enabled} or \cmd{disabled}) and marks the active one. The state
+	is kept by the console session: every detected processor starts enabled,
+	and the \cmd{enable} and \cmd{disable} subcommands only change that session
+	state of \cmd{cpuid}, or of the active processor when \cmd{cpuid} is left
+	out, without writing the hardware wake register. The \cmd{active}
+	subcommand selects the processor that the per-core commands act on by
+	default and requires \cmd{cpuid}. The \cmd{count} subcommand is accepted
+	and prints nothing. The valid index range is 0 to 1 on the \gls{GR712RC},
+	0 on the GR716 and 0 to 3 on the \gls{GR740}; an index outside that range
+	is rejected.
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> cpu
+uviemon> cpu active 1
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{ep}
+\cmdsyn{ep [cpu\#]}
+\cmdsyn{ep value [cpu\#]}
+\cmdsyn{ep [--] value [cpu\#]}
+\cmdsyn{ep disable [cpu\#]}
+\item[Purpose] Show, set or remove the entry point.
+\item[Description] Without a value, prints the entry point of every core, or,
+	when a \cmd{cpu\#} selector is given, of that core. A core without a session
+	entry point reports the entry point of the last loaded application, or
+	the base address of the detected \gls{RAM} when no application is
+	loaded. When no RAM is detected either, it reports \cmd{No entry point is
+	set}. With a \cmd{value}, sets the entry point of the active processor,
+	or of the processor named by \cmd{cpu\#}; \cmd{run}, \cmd{go} and
+	\cmd{cont} use it when no address is given. The value is aligned down to a
+	word boundary.
+	The subcommand \cmd{disable} removes the session entry point, so the core
+	falls back to the last loaded object or the \gls{RAM} base. The \cmd{--}
+	argument marks the end of options: the word after it is read as a value
+	even when it is the keyword \cmd{disable}.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> ep 0x40000000
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{stack}
+\cmdsyn{stack [cpu\#]}
+\cmdsyn{stack address [cpu\#]}
+\item[Purpose] Show or set the initial stack pointer.
+\item[Description] Without an address, prints the initial stack pointer of
+	every core, or, when a \cmd{cpu\#} selector is given, of that core. With
+	an address, sets the stack pointer of the active processor, or of the
+	processor named by \cmd{cpu\#}; the address is aligned down to a 16-byte
+	boundary. A core without an override reports the end of the first detected
+	\gls{RAM} bank minus 16 bytes, leaving the top 16 bytes free. The initial
+	stack pointer is loaded into the stack pointer register when \cmd{run}
+	starts the application.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> stack 0x4FFFFFF0
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{bt}
+\cmdsyn{bt}
+\item[Purpose] Print a back trace.
+\item[Description] Prints the frame of the active processor: the program counter
+	and the stack pointer. The trace is limited to the innermost frame.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> bt
+\end{lstlisting}
+\end{cmdref}

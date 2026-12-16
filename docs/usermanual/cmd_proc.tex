@@ -1,0 +1,242 @@
+\clearpage
+
+\section{Processor and Trace Commands}\label{sec:cmd-proc}
+
+These commands read and write the processor registers and inspect the on-chip
+instruction and \gls{AHB} trace buffers of the \gls{DSU}.
+
+\begin{cmdref}{reg}
+\cmdsyn{reg [name ...] [name value ...] [cpu\#]}
+\item[Purpose] Show or set a processor register.
+\item[Description] Without a name, prints the register window of the active
+	processor and its special-purpose registers. Each name argument either
+	prints that register or, when it is followed by a value, sets the register
+	and prints the result; several arguments may follow one another. The last
+	argument may be a CPU selector \cmd{cpu\#}, which selects the processor to
+	read or write. The valid names are the global registers \cmd{g0} to \cmd{g7}, the
+	current-window registers \cmd{i0} to \cmd{i7}, \cmd{l0} to \cmd{l7} and
+	\cmd{o0} to \cmd{o7}, the \cmd{r0} to \cmd{r31} aliases for those window
+	registers, the special-purpose registers \cmd{sp} and \cmd{fp},
+	the whole windows \cmd{w0} to \cmd{wN}, a single register of a window such
+	as \cmd{w1l3} or \cmd{w2i5}, the floating-point registers \cmd{f0} to
+	\cmd{f31}, the double-precision registers \cmd{d0} to \cmd{d15}, the
+	application-specific registers \cmd{asr16} to \cmd{asr31}, and the
+	control registers \cmd{psr}, \cmd{tbr}, \cmd{wim}, \cmd{y}, \cmd{pc},
+	\cmd{npc} and \cmd{fsr}. A value written to an integer register is parsed
+	as an integer. A value written to a floating-point register is taken as
+	the raw binary representation when it is a whole integer; otherwise it is
+	parsed as a floating-point value, and a trailing \cmd{f} forces a
+	single-precision value. A token that cannot be parsed as a register name is
+	answered with \cmd{No such register: <name>}. A value written to a whole
+	window is answered with \cmd{Failed to write <name>}, and a window beyond
+	the implemented set with \cmd{Window not available (<name>)}.
+\item[Example]
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> reg
+uviemon> reg w2l3
+uviemon> reg g1 2 g2
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{float}
+\cmdsyn{float}
+\item[Purpose] Display the floating-point register file.
+\item[Description] Prints every floating-point register \cmd{f0} to \cmd{f31} of
+	the active processor as its binary value, its single-precision value and,
+	for the even registers, its double-precision value, followed by the
+	floating-point status register.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> float
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{leon}
+\cmdsyn{leon}
+\item[Purpose] Print LEON-specific registers.
+\item[Description] Prints the active processor and the LEON-specific registers
+	that are not part of the standard register window: the cache control
+	register, the cache test register and the instruction and data cache
+	configuration registers, read through ASI 2, followed by the
+	processor configuration register and, when the core reports a non-zero
+	value, the fault-tolerant processor register.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> leon
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{disassemble}
+\cmdsyn{disassemble [-p] [address [length]] [cpu\#]}
+\cmdsyn{disassemble [-p] -r start stop [cpu\#]}
+\item[Purpose] Disassemble target memory.
+\item[Description] Reads memory from the target and prints it as SPARC V8
+	and LEON-REX instructions. The default address is the program counter
+	of the selected processor and the default length is 16 instructions.
+	Options come before the address, and \cmd{-{}-} ends the option list.
+	The \cmd{-r} form disassembles the range from \cmd{start} up to, but not
+	including, \cmd{stop}, and the address and length arguments are ignored.
+	The last parameter is an optional \cmd{cpu\#} that selects the processor.
+	The listing line that holds the program counter carries the processor
+	index in front.
+\item[Options]
+	\begin{itemize}
+		\item \cmd{-p} interprets the addresses as physical addresses.
+			The console reads physical memory in every form, so the
+			option changes nothing.
+		\item \cmd{-r start stop} disassembles the range from \cmd{start}
+			up to, but not including, \cmd{stop}.
+	\end{itemize}
+\item[Example]
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> disassemble
+uviemon> disassemble -p 0x40000000 4
+uviemon> disassemble -r 0x40000000 0x40000040
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{inst}
+\cmdsyn{inst [length] [cpu\#]}
+\item[Purpose] Print the instruction trace buffer.
+\item[Description] Prints the last \cmd{length} instructions executed on the
+	selected processor, disassembled by the same decoder as \cmd{disassemble}.
+	The length defaults to 10 and is limited to the number of lines of the
+	buffer. The optional \cmd{cpu\#} selects the processor. When the
+	instruction trace of the processor is disabled the command reports
+	\cmd{Instruction trace is disabled} for a length of zero and \cmd{Not
+	enabled} otherwise.
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> inst
+uviemon> inst 2
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{ahb}
+\cmdsyn{ahb [length]}
+\cmdsyn{ahb break [boolean]}
+\cmdsyn{ahb delay cnt}
+\cmdsyn{ahb force [boolean]}
+\cmdsyn{ahb timer [boolean]}
+\cmdsyn{ahb filter reads|writes|performance [boolean]}
+\cmdsyn{ahb filter addresses [boolean] [address mask]}
+\cmdsyn{ahb filter range address mask}
+\cmdsyn{ahb filter mmask|smask mask}
+\cmdsyn{ahb filter bwmask|dwmask mask}
+\cmdsyn{ahb status}
+\item[Purpose] Print and configure the \gls{AHB} trace buffer.
+\item[Description] Without a subcommand, prints the \gls{AHB} transfer entries of
+	the trace buffer of the active processor. The whole buffer is printed by
+	default; \cmd{length} limits the listing to that many lines, up to the
+	number of lines of the buffer. When \gls{AHB} tracing is disabled the
+	command reports \cmd{Not enabled}. The subcommand \cmd{break} enables or
+	disables the entry into debug mode when an \gls{AHB} watchpoint is hit,
+	enabled when no boolean is given. The subcommand \cmd{delay cnt}
+	postpones the debug-mode freeze by \cmd{cnt} entries after a watchpoint
+	hit. The subcommands \cmd{force} and \cmd{timer} keep the transfer trace
+	and the time tag running while the processor is in debug mode, enabled when
+	no boolean is given.
+
+	The subcommand \cmd{filter} controls the trace buffer filters. \cmd{reads}
+	and \cmd{writes} exclude read and write transfers, \cmd{performance}
+	applies the same filter settings to the performance counter outputs, and
+	\cmd{addresses} includes only the address range held in the second
+	\gls{AHB} breakpoint register; the optional boolean enables or disables the
+	filter, enabled when it is omitted. \cmd{range address mask} programs the
+	base address and mask of that range, the two low bits of both args being
+	ignored. \cmd{mmask mask} and \cmd{smask mask} exclude the given masters
+	and slaves. \cmd{bwmask} and \cmd{dwmask} are accepted and change nothing.
+	On a target whose \gls{DSU} has no trace buffer filters every filter form
+	reports \cmd{Implementation does not support AHB trace buffer filters.}
+	The subcommand \cmd{status} prints the \gls{AHB} trace configuration.
+\item[Example]
+\Needspace*{8\baselineskip}
+\begin{lstlisting}
+uviemon> tmode both
+uviemon> ahb 20
+uviemon> ahb force enable
+uviemon> ahb filter range 0x40000000 0xfffff000
+uviemon> ahb status
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{hist}
+\cmdsyn{hist [length] [cpu\#]}
+\item[Purpose] Print the instruction and \gls{AHB} trace together.
+\item[Description] Prints the last \cmd{length} instruction and \gls{AHB} trace
+	entries of the selected processor, mixed and sorted by time. The length
+	defaults to 10. The optional \cmd{cpu\#} selects the processor.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> hist 2
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{tmode}
+\cmdsyn{tmode}
+\cmdsyn{tmode none}
+\cmdsyn{tmode both}
+\cmdsyn{tmode ahb [boolean]}
+\cmdsyn{tmode proc [boolean]}
+\cmdsyn{tmode break [delay]}
+\item[Purpose] Select the tracing mode.
+\item[Description] Without a subcommand, prints the tracing state of every
+	processor. The subcommand \cmd{none} disables tracing and \cmd{both}
+	enables \gls{AHB} and instruction tracing together. The subcommand \cmd{ahb}
+	enables or disables \gls{AHB} transfer tracing and \cmd{proc} enables or
+	disables instruction tracing. The subcommand \cmd{break delay} makes the
+	processor enter debug mode \cmd{delay} trace entries after an \gls{AHB}
+	watchpoint was hit. Every form prints the resulting state.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> tmode ahb disable
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{symbols}
+\cmdsyn{symbols filename [cpu\#]}
+\cmdsyn{symbols clear}
+\cmdsyn{symbols list}
+\cmdsyn{symbols lookup address|name}
+\item[Purpose] Load a symbol table from an object file.
+\item[Description] Reads the symbol table of the SPARC ELF32 file
+	\cmd{filename} on the host and prints \cmd{Loaded N symbols}. Loading
+	another file adds to the loaded symbols. A lookup that matches a name
+	prints \cmd{Found address} and the address, a lookup that matches an
+	address prints \cmd{Found symbol} and the name, and a lookup that matches
+	nothing reports \cmd{Didn't find any symbol}. The subcommand \cmd{clear}
+	forgets the symbols and prints \cmd{Symbols cleared!}, and the subcommand
+	\cmd{list} prints nothing. The optional \cmd{cpu\#} is accepted and
+	changes nothing.
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> symbols hello_world
+uviemon> symbols lookup 0x40000000
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{perf}
+\cmdsyn{perf [enable|disable]}
+\item[Purpose] Control the \gls{DSU} performance counters.
+\item[Description] Without an argument the counters are left untouched. The
+	\cmd{enable} argument writes the enable value to the performance
+	control register of every processor and prints \cmd{Performance
+	enabled}. The \cmd{disable} argument writes nothing to the hardware and
+	prints \cmd{Performance disabled}. The counters require a LEON4
+	\gls{DSU}; on a target whose \gls{DSU} has none, every form except
+	\cmd{disable} reports \cmd{Not supported by hardware!}, while
+	\cmd{disable} stays silent.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> perf enable
+\end{lstlisting}
+\end{cmdref}

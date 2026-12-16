@@ -1,0 +1,142 @@
+\chapter{Software Overview}\label{cha:overview}
+
+\section{Function and Purpose}
+
+\cmd{uviemon} is a low-level debug monitor for LEON/\gls{SPARC} processors. It
+connects to the on-chip \gls{DSU} of a target over one of three debug links,
+opens an interactive console and lets the operator read and write target
+memory, inspect and modify the processor and \gls{AMBA} state, load and run
+program images, and inspect the \gls{GRLIB} cores of the system.
+
+The debug links are a JTAG link that is driven directly through an FT2232H
+\gls{USB} bridge, an \gls{RMAP} link over \gls{SpaceWire} through a
+\gls{GRESB} endpoint, and the \gls{EDCL} Ethernet debug link of a
+\gls{GRETH} core. The three links are described in \nameref{cha:backends}.
+
+\section{Build Requirements}
+
+The monitor is a single C programme that is built with the GNU toolchain. The
+build requires:
+
+\begin{itemize}
+	\item a C compiler and GNU make;
+	\item the GNU readline development files, for the interactive console;
+	\item the libftdi1 and libusb-1.0 development files, for the default JTAG
+	      transport backend;
+	\item optionally the FTDI D2XX vendor driver, installed separately, for
+	      the alternate \gls{FTDI} transport backend; it is not part of the
+	      uviemon distribution;
+	\item optionally the Lua development files (Lua 5.5, 5.4 or 5.3), for
+	      the scripting integration described in \nameref{cha:scripting}.
+\end{itemize}
+
+\section{Build System}
+
+The sources of the monitor are under \cmd{src/}. The command line interface and
+the console are in \cmd{src/cli.c} and \cmd{src/uviemon.c}, the debug links are
+in \cmd{src/jtag.c}, \cmd{src/rmap\_backend.c} and \cmd{src/eth\_backend.c}, and
+every command verb is a function in \cmd{src/verbs/}. The verb table that maps a
+command name to its function is the \cmd{commands[]} array in \cmd{src/cli.c}.
+
+The build is driven by \cmd{src/Makefile}:
+
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+make -C src            # build the uviemon programme
+make -C src clean      # remove the objects
+\end{lstlisting}
+
+The D2XX backend is not built by default. It is enabled when the vendor
+driver is available locally:
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+make -C src D2XX=1 FTDI_DIR=<path-to-d2xx>
+\end{lstlisting}
+
+\section{Licensing}
+
+\cmd{uviemon} is distributed under the European Space Agency Public License,
+Weak Copyleft v2.5 (ESA-PL-2.5). The full licence text is in the \cmd{LICENSE}
+file of the distribution. The copyright is held by Armin Luntzer
+\cmd{<armin.luntzer@univie.ac.at>}, 2026.
+
+This manual is distributed under the same licence.
+
+The D2XX vendor driver is not part of the uviemon distribution and remains
+under the licence terms of its vendor.
+
+\section{Current Platform Configuration}
+
+The monitor is used with the following CPU families and their identification
+values:
+
+\begin{description}[style=nextline]
+	\item[\gls{GR712RC}]
+		Dual-core LEON3FT \gls{SPARC} V8 processor \cite{GR712UM}. The
+		JTAG identification code is \cmd{0x00712649} and the
+		instruction register length is six bits.
+	\item[\gls{GR740}]
+		Quad-core LEON4FT \gls{SPARC} V8 processor with eight
+		\gls{SpaceWire} router ports and an integrated Ethernet
+		interface \cite{GR740UM}.
+	\item[GR716 family]
+		The GR716 and GR716B, recognised as a third CPU type. The
+		family is selected from the \gls{AMBA} plug and play versions
+		of the LEON3FT (version 3) and LEON3DSU (version 2) cores,
+		while the version-agnostic LEON3 and LEON4 entries select the
+		GR712RC and the GR740.
+\end{description}
+
+All three families use a six-bit JTAG instruction register, a 33-bit data
+register and a 35-bit command/address register for the debug link.
+
+\section{Features Overview}
+
+The commands are grouped as follows. The full reference is
+\nameref{cha:commands}.
+
+\begin{description}[style=nextline]
+	\item[System and board inspection]
+		\cmd{scan} sweeps the JTAG instruction opcodes; \cmd{ambapp}
+		enumerates the \gls{AMBA} plug and play devices, and \cmd{info}
+		prints the plug and play inventory and system configuration from
+		which the target CPU type is identified.
+	\item[Run control]
+		\cmd{reset}, \cmd{run}, \cmd{go}, \cmd{cont}, \cmd{step},
+		\cmd{attach} and \cmd{detach} start, stop and step the target;
+		\cmd{cpu}, \cmd{ep} and \cmd{stack} control the processors and
+		their session state; \cmd{bt} prints back traces and \cmd{symbols}
+		loads an object symbol table.
+	\item[Memory access]
+		\cmd{mem}, \cmd{memh} and \cmd{memb} read, and the \cmd{wmem}
+		family writes, the target memory in 32-bit, 16-bit and 8-bit
+		widths. The \cmd{vmem} family performs the same accesses through
+		the \gls{MMU}. \cmd{wash} fills memory ranges, \cmd{dump} and
+		\cmd{bdump} copy memory ranges to host files, and \cmd{load},
+		\cmd{bload} and \cmd{verify} work on program images.
+	\item[Processor and trace state]
+		\cmd{reg}, \cmd{float}, \cmd{leon}, \cmd{disassemble}, \cmd{inst},
+		\cmd{ahb}, \cmd{hist}, \cmd{tmode} and \cmd{perf} inspect the
+		processor registers, the instruction and \gls{AHB} trace buffers
+		and the performance counters.
+	\item[Board configuration]
+		\cmd{irq}, \cmd{timer}, \cmd{grcg}, \cmd{mcfg1}, \cmd{mcfg2},
+		\cmd{mcfg3}, \cmd{cctrl}, \cmd{iccfg}, \cmd{dccfg}, \cmd{icache},
+		\cmd{dcache}, \cmd{l2cache} and \cmd{sdcfg1} cover the interrupt
+		controller, the timers, the clock gating unit, the memory
+		controllers and the caches.
+	\item[\gls{MMU}]
+		\cmd{mmu}, \cmd{va} and \cmd{walk} inspect the memory management
+		unit and translate addresses.
+	\item[\gls{GRLIB} IP cores]
+		\cmd{spwrtr}, \cmd{iommu}, \cmd{scrub}, \cmd{at}, \cmd{phyaddr},
+		\cmd{edcl}, \cmd{mdio}, \cmd{wmdio} and \cmd{forward} cover the
+		individual \gls{GRLIB} cores and the Ethernet management
+		interface.
+	\item[Console and session]
+		\cmd{help}, \cmd{batch}, \cmd{echo}, \cmd{shell}, \cmd{nolog},
+		\cmd{usrsh}, \cmd{lua}, \cmd{import}, \cmd{exit} and \cmd{quit}
+		drive the console itself.
+\end{description}
+

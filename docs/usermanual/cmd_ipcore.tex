@@ -1,0 +1,292 @@
+\clearpage
+
+\section{IP-Core Commands}\label{sec:cmd-ipcore}
+
+These commands reach the individual \gls{GRLIB} IP cores of the target. The
+router and trace commands name their core with the \cmd{devname} that
+\cmd{info sys} prints, and the Ethernet commands select a MAC with a trailing
+\cmd{greth\#}. Several of the cores below are carried by only one of the two
+boards, or are reachable only when their clock gate is open; a command whose
+core is not instantiated reports \cmd{Device not found!}.
+
+\begin{cmdref}{spwrtr}
+\cmdsyn{spwrtr info [port] [spwrtr\#]}
+\cmdsyn{spwrtr rt [-physical|-logical] [-nh] [port [endport]] [spwrtr\#]}
+\cmdsyn{spwrtr rt add [-en|-hd|-pr|-sr|-pd] port [dst...] [spwrtr\#]}
+\cmdsyn{spwrtr rt remove [-en|-hd|-pr|-sr|-pd] port [dst...] [spwrtr\#]}
+\item[Purpose] Inspect and configure the \gls{SpaceWire} router.
+\item[Description] The subcommand \cmd{info} prints the register set of the
+	router; with a \cmd{port} it prints the registers of that router port.
+	Ports 0 to 12 are physical, ports 13 to 31 carry no registers, and
+	ports 32 and above are logical. The subcommand \cmd{rt} prints the
+	routing table, restricted to one port or to the range \cmd{port} to
+	\cmd{endport}; \cmd{-physical} and \cmd{-logical} restrict it to one
+	class of port and \cmd{-nh} suppresses the header line. The forms
+	\cmd{rt add} and \cmd{rt remove} set or clear destination ports in the
+	routing table of \cmd{port}; \cmd{dst...} are the destination ports and
+	the options \cmd{-en}, \cmd{-hd}, \cmd{-pr}, \cmd{-sr} and \cmd{-pd} set
+	or clear the corresponding bits of a logical port. The trailing
+	\cmd{spwrtr\#} selects the router in a system that carries more than
+	one. The core is absent on the \gls{GR712RC} and the GR716, where the
+	command reports \cmd{Device not found!}.
+\item[Example]
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> spwrtr info
+uviemon> spwrtr rt
+uviemon> spwrtr rt add -en 1 2
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{iommu}
+\cmdsyn{iommu info ?iommu\#?}
+\cmdsyn{iommu status ?iommu\#?}
+\cmdsyn{iommu group [grp] [base passthrough active] ?iommu\#?}
+\cmdsyn{iommu mstmap [mst] [grp] ?iommu\#?}
+\cmdsyn{iommu mstbmap [mst] [bus] ?iommu\#?}
+\cmdsyn{iommu apv build base prot ?iommu\#?}
+\cmdsyn{iommu apv decode base ?iommu\#?}
+\cmdsyn{iommu apv allow base start stop ?iommu\#?}
+\cmdsyn{iommu apv deny base start stop ?iommu\#?}
+\cmdsyn{iommu pagetable build base writable valid ?iommu\#?}
+\cmdsyn{iommu pagetable lookup base ioaddr ?iommu\#?}
+\cmdsyn{iommu pagetable modify base ioaddr phyaddr writable valid ?iommu\#?}
+\cmdsyn{iommu cache addr address grp ?iommu\#?}
+\cmdsyn{iommu cache errinj address data|tag [byte] ?iommu\#?}
+\cmdsyn{iommu cache flush ?iommu\#?}
+\cmdsyn{iommu cache show line [count] ?iommu\#?}
+\cmdsyn{iommu cache write address data0 ... dataN tag ?iommu\#?}
+\cmdsyn{iommu enable|disable ?iommu\#?}
+\item[Purpose] Report and control the I/O memory management unit.
+\item[Description] The core is located as an \gls{AHB} slave; only the
+	\gls{GR740} carries it, and elsewhere a valid subcommand reports
+	\cmd{Device not found!}. The optional \cmd{iommu\#} name selects one unit
+	by its \cmd{info sys} instance name and defaults to the first. The
+	subcommand \cmd{info} prints the configuration that the
+	core reports, and \cmd{status} its control and status registers, the
+	failing access and the master-to-group, master-to-bus and group
+	configuration. The subcommand \cmd{group} shows the base address, the
+	passthrough flag and the active flag of every group, or of the group
+	\cmd{grp}, and with \cmd{base}, \cmd{passthrough} and \cmd{active} it
+	writes them. The subcommands \cmd{mstmap} and \cmd{mstbmap} show or set
+	the master-to-group and the master-to-AHB-interface assignment of one
+	master or of every master. The subcommand \cmd{apv} operates on the
+	access protection vector: \cmd{build} fills the vector at \cmd{base}
+	with every page allowed by a zero \cmd{prot} and denied by a nonzero
+	one, \cmd{decode} prints the allowed and denied ranges of the vector,
+	and \cmd{allow} and \cmd{deny} set the protection of the pages that
+	span \cmd{start} to \cmd{stop}. The subcommand \cmd{pagetable} operates
+	on the translation tables: \cmd{build} writes a 1:1 table for the
+	translated range with the \cmd{writable} and \cmd{valid} protection,
+	\cmd{lookup} prints the entry of \cmd{ioaddr}, and \cmd{modify} writes
+	an entry that maps \cmd{ioaddr} to \cmd{phyaddr}. The table size
+	follows the translation range and page size fields of the control
+	register, and an address outside the translation mask reports \cmd{IO
+	address does not match TMASK}. The subcommand \cmd{cache} operates on
+	the APV cache: \cmd{show} prints the tag and the data of \cmd{count}
+	cache lines from \cmd{line} and reports a parity error in either RAM,
+	\cmd{write} writes the \cmd{data0} to \cmd{dataN} words and the
+	\cmd{tag} to the line at the set address \cmd{address}, \cmd{addr}
+	reports the set, the expected tag and the protection bit that cover
+	\cmd{address} for group \cmd{grp}, \cmd{errinj} injects a parity error
+	into \cmd{byte} of the data or the tag RAM of the line at the set
+	address \cmd{address}, and \cmd{flush} invalidates the cache. The
+	subcommands \cmd{enable} and \cmd{disable} set and clear the enable bit
+	of the control register and report \cmd{IOMMU enabled} and \cmd{IOMMU
+	disabled}.
+\item[Example]
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> iommu info
+uviemon> iommu status
+uviemon> iommu enable
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{scrub}
+\cmdsyn{scrub [status]}
+\cmdsyn{scrub ack}
+\item[Purpose] Report and clear the status of the memory scrubber.
+\item[Description] Prints the \gls{AHB} status register, which reports
+	whether a correctable or an uncorrectable error was triggered and the
+	failing address, master, size and write flag, the state and range of the
+	scrubber, the error counts and limits and the scrubber configuration. The
+	subcommand \cmd{ack} clears the \gls{AHB} status register and the
+	scrubber status register and prints the cleared status. The core is
+	reachable only when its clock gate is open; otherwise the command
+	reports \cmd{Device not found!}.
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> scrub status
+uviemon> scrub ack
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{at}
+\cmdsyn{at [length] [devname]}
+\item[Purpose] Print entries of the \gls{AHB} trace buffer.
+\item[Description] Prints the last \cmd{length} entries of an \gls{AHBTRACE}
+	core, ten by default and at most 128. Every entry lists the time, the
+	address and the data of the transfer, its type, size, burst and master,
+	and the lock, response and interrupt fields. The optional \cmd{devname}
+	names the trace core \cmd{ahbtraceN} in a system that carries more than
+	one. The core is absent on the \gls{GR712RC}, where the command reports
+	\cmd{Device not found!}.
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> at
+uviemon> at 20
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{phyaddr}
+\cmdsyn{phyaddr address [index]}
+\item[Purpose] Set the default PHY address of an Ethernet MAC.
+\item[Description] Writes \cmd{address} into the PHY address field of the MDIO
+	register of a \gls{GRETH} core, which selects the PHY that the core
+	addresses on the management interface. The optional \cmd{index} is a MAC
+	index written as a decimal or \cmd{0x}-prefixed number (not a
+	\cmd{greth\#} name) and selects the MAC among the plug and play records;
+	it defaults to the first MAC. A non-numeric second parameter is not
+	rejected and is read as index 0. A core whose clock gate is closed is
+	skipped, so on the \gls{GR712RC}, whose only MAC is gated off, the
+	command reports \cmd{No GRETH core found}.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> phyaddr 0x01
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{edcl}
+\cmdsyn{edcl ?ip? ?mac? ?devname?}
+\item[Purpose] Report and set the \gls{EDCL} address of a \gls{GRETH} core.
+\item[Description] Prints the index, \gls{EDCL} IP address, \gls{EDCL} MAC
+	address and \gls{EDCL} buffer size of a \gls{GRETH} core. With an \cmd{ip}
+	address the control register is enabled for a non-zero address and
+	disabled for the address zero, the address is written to the EDCL IP
+	register, and the values that were read back are printed. An optional
+	\cmd{mac} address is written to the EDCL MAC registers. The optional
+	\cmd{greth\#} selects the MAC; the default is the first MAC. A named MAC
+	that is not present reports \cmd{Device not found}; a system with no
+	\cmd{GRETH} core at all reports \cmd{No core found} when no selector is
+	given. A MAC whose clock gate is closed is reported as \cmd{Device not
+	available}, and a MAC without EDCL support as \cmd{Device does not
+	support EDCL}.
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> edcl
+uviemon> edcl 192.168.0.51 00:50:c2:75:a3:30 greth0
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{mdio}
+\cmdsyn{mdio phy reg [core\#]}
+\cmdsyn{mdio info [core\#] [phy]}
+\cmdsyn{mdio reg [core\#] [phy]}
+\item[Purpose] Read and report the PHY registers of a \gls{GRETH} core.
+\item[Description] The required form prints the value of register \cmd{reg} at
+	PHY address \cmd{phy} of the selected MAC. The subcommand \cmd{info}
+	prints the model and the link state of each accessible PHY, and \cmd{reg}
+	prints the complete register map of each PHY. The optional \cmd{core}
+	selects a MAC by the \cmd{info sys} name \cmd{greth\#}; the required form
+	defaults to the first MAC, while \cmd{info} and \cmd{reg} without a
+	selector report every MAC in the system. In the \cmd{info} and \cmd{reg}
+	forms the optional \cmd{phy} restricts the report to one PHY, and the
+	selector and the PHY may be given in either order. A PHY that does not
+	answer is reported as \cmd{Functional management link was not detected}.
+	A named MAC that is not present is reported as \cmd{No core found} by the
+	required register form and as \cmd{Device not found!} by the \cmd{info}
+	and \cmd{reg} forms; when the system carries no \cmd{GRETH} core at all,
+	the forms without a selector print nothing. The \cmd{info}
+	report compares the link speed and duplex with the mode of the MAC and
+	prints a mismatch warning when they differ.
+\item[Example]
+\Needspace*{9\baselineskip}
+\begin{lstlisting}
+uviemon> mdio 1 1
+  Reading greth0: PHY addr: 1  Reg addr: 1  Value: 0x7949
+uviemon> mdio info greth0 1
+  greth0: PHY address 1
+    Model: Micrel KSZ9021
+    Link: Down
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{wmdio}
+\cmdsyn{wmdio phy reg value [core\#]}
+\item[Purpose] Write a PHY register of a \gls{GRETH} core.
+\item[Description] Writes \cmd{value} to register \cmd{reg} at PHY address
+	\cmd{phy} of the selected MAC; the value is truncated to its low 16 bits.
+	The optional \cmd{core} selects a MAC by the \cmd{info sys} name
+	\cmd{greth\#} and defaults to the first. A PHY that does not answer is
+	reported as \cmd{Functional management link was not detected}, and a
+	named MAC that is not present as \cmd{No core found}.
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> wmdio 1 0 0x1140
+  Writing greth0: PHY addr: 1  Reg addr: 0  Value: 0x1140
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{forward}
+\cmdsyn{forward}
+\cmdsyn{forward list}
+\cmdsyn{forward enable uart\#}
+\cmdsyn{forward disable uart\#}
+\cmdsyn{forward mode uart\# loopback|debug|none}
+\cmdsyn{forward input file|off}
+\cmdsyn{forward start [-poll us]}
+\item[Purpose] Forward application console I/O from a UART.
+\item[Description] Without a parameter, or with \cmd{list}, prints the enabled
+	forwarding devices. When none is enabled it prints \cmd{No forwarding
+	enabled!}; otherwise it prints a table with the device name, the channel
+	and the mode note. \cmd{enable} starts forwarding for the UART instance
+	\cmd{uart\#} named by \cmd{info sys} and prints \cmd{I/O forwarding to
+	uart\# enabled}; \cmd{disable} stops it and prints \cmd{I/O forwarding
+	to uart\# disabled}. Both forms may be repeated, and an unknown device is
+	answered with \cmd{Device not found!}. \cmd{mode} selects the forwarding
+	mode and prints \cmd{I/O forwarding set mode successful}; the mode is
+	remembered even while forwarding is disabled. \cmd{debug}, the default,
+	reads the transmitter FIFO through the FIFO debug register when the UART
+	is in FIFO debug mode, \cmd{loopback} reads the receive data register and
+	\cmd{none} reads nothing and leaves the device listed with an empty note.
+	Enabling or selecting a mode stores the session setting; the mode is
+	written to the control register of every enabled APBUART when the target
+	is resumed. FIFO debug mode writes the control value for FIFO debug with
+	flow control, and loop-back mode writes the loop-back control value; both
+	enable the transmitter and receiver. Mode \cmd{none} writes no control
+	value. The \cmd{-u} command-line switch selects a UART,
+	detects whether it reports FIFO debug support and enables forwarding at
+	start-up, so this command is only needed to change that selection or
+	mode at run time. \cmd{input} is a uviemon extension used by the
+	automated console tests: it queues the lines of \cmd{file} and sends them
+	to the enabled receiver while the target runs, one byte at a time, with
+	each line ending in a carriage return. Before the first line it waits for
+	up to 2500 ms for target console traffic when none has been received
+	yet, and otherwise waits for 100 ms of target console quiet; after a line
+	it waits 150 ms for it to run. When the file is exhausted it waits 300 ms
+	after the last target console traffic and then stops the run.
+	\cmd{off} stops reading the file. Text typed at the uviemon console while
+	the target runs is sent to the same receiver, one line at a time, with a
+	line feed translated to a carriage return. \cmd{start} polls the enabled
+	devices repeatedly and prints
+	nothing by itself; an interrupt (Ctrl-C) returns to the prompt.
+	\cmd{-poll} selects the polling period in microseconds, 100 by
+	default. The channel column is always \cmd{Default}.
+\item[Example]
+\Needspace*{10\baselineskip}
+\begin{lstlisting}
+uviemon> forward enable uart0
+  I/O forwarding to uart0 enabled
+uviemon> forward list
+  DEVICE   CHANNEL          NOTE
+  uart0    Default          FIFO debug mode available
+uviemon> forward mode uart0 loopback
+  I/O forwarding set mode successful
+\end{lstlisting}
+\end{cmdref}

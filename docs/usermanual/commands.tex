@@ -1,0 +1,26 @@
+\chapter{Command Reference}\label{cha:commands}
+
+This chapter documents the commands that \cmd{uviemon} implements. Each command
+has its own page, with a synopsis, a statement of its purpose, a description of
+its arguments, subcommands and options, and one or more examples. The commands
+are grouped by purpose, and within a group they follow the order of a typical
+session.
+
+The synopsis of a command is written in the style of a manual page: a word that
+is not optional is printed literally, an optional word is enclosed in square
+brackets, and a choice between alternatives is written with a vertical bar
+between the alternatives. So \cmd{mem [-bsize bytes] address [length]} means
+that the block-size option and the length are optional, and \cmd{grcg
+enable|disable number|all} requires one of the two subcommands \cmd{enable}
+and \cmd{disable} and an argument that is either a gate \cmd{number} or the
+keyword \cmd{all}.
+
+\input{cmd_session.tex}
+\input{cmd_info.tex}
+\input{cmd_memory.tex}
+\input{cmd_storage.tex}
+\input{cmd_runctrl.tex}
+\input{cmd_proc.tex}
+\input{cmd_mmu.tex}
+\input{cmd_board.tex}
+\input{cmd_ipcore.tex}

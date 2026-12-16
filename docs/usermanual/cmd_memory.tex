@@ -1,0 +1,303 @@
+\clearpage
+
+\section{Memory Access Commands}\label{sec:cmd-memory}
+
+These commands read and write target memory in the three access widths: 32 bits
+for \cmd{mem} and \cmd{wmem}, 16 bits for \cmd{memh} and \cmd{wmemh}, and 8
+bits for \cmd{memb} and \cmd{wmemb}. The debug interface transfers 32-bit
+words; a narrower access reads the enclosing word and isolates the requested
+lane in the host, so a 32-bit access is the cheapest on every link.
+
+The \cmd{vmem} family reaches the same memory in the same widths and with the
+same lane rules. The address it is given is translated through the SRMMU of
+the processor named by the optional trailing \cmd{cpu\#}, or of the active
+processor when the selector is left out. The virtual write commands translate
+page by page and keep each transfer within the page of its translated
+address. The virtual read commands translate at the start of each read block:
+a block of up to 256 words (1024 bytes) for \cmd{vmem} without \cmd{-bsize},
+each half-word or byte for \cmd{vmemh} and \cmd{vmemb} without a block size,
+and the selected block size when \cmd{-bsize} is given; the translated
+physical block is then read as a unit and is not split at a page boundary.
+The two families share the block and pacing options; their listings differ in
+the address column.
+
+An address argument of either family may be a number or the name of a symbol
+in the table loaded by \cmd{symbols}. The name must match a table entry
+exactly; an offset expression and a name that is not loaded are refused with
+\cmd{Expected integer or symbol but got "..."}.
+
+A translated access stops with \cmd{MMU disabled!} when the MMU is turned off,
+and reports a failed walk as \cmd{Read address 0x... failed (28, Page
+fault!)} or \cmd{Write address 0x... failed (28, Page fault!)}.
+
+\begin{cmdref}{mem}
+\cmdsyn{mem [-bsize bytes] [-delay ms] [-asi asi] address [length] [cpu\#]}
+\item[Purpose] Read and list a range of memory as 32-bit words.
+\item[Description] Reads 32-bit words from \cmd{address} and prints them four
+	words per line with the address at the left and an ASCII column at the
+	right. The \cmd{length} is in bytes and defaults to 64, sixteen words. A
+	length that does not fill a word reads the whole word. The optional
+	trailing \cmd{cpu\#} selects the processor whose diagnostic access
+	window \cmd{-asi} uses; the selector has no effect without \cmd{-asi}.
+\item[Options]
+	\begin{itemize}
+		\item \cmd{-bsize bytes} reads the data in blocks of \cmd{bytes}
+			and prints the listing of a block before it reads the next.
+			A block is never larger than 1024 bytes, the size of one
+			debug-link read, so a larger value is clamped.
+		\item \cmd{-delay ms} waits \cmd{ms} milliseconds between groups of
+			the listing once at least 16 bytes have been printed; a
+			block of at least 16 bytes is followed by one wait. When
+			the delay is non-zero and no block size is given, the data
+			is read in units of the command width.
+		\item \cmd{-asi asi} reads through the diagnostic access window of
+			the selected processor with the alternate space identifier
+			\cmd{asi}, from 0 to 0xff.
+	\end{itemize}
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> mem 0x40000000 16
+uviemon> mem -bsize 256 0x40000000 4096
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{memh}
+\cmdsyn{memh [-bsize bytes] [-delay ms] [-asi asi] address [length] [cpu\#]}
+\item[Purpose] Read and list a range of memory as 16-bit half-words.
+\item[Description] Like \cmd{mem}, but each printed value is 16 bits and eight
+	half-words are printed per line. The length is in bytes and defaults to
+	64, thirty-two half-words. The optional trailing \cmd{cpu\#} selects the
+	processor whose diagnostic access window \cmd{-asi} uses.
+\item[Options] The options of \cmd{mem} apply.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> memh 0x40000000 8
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{memb}
+\cmdsyn{memb [-bsize bytes] [-delay ms] [-asi asi] address [length] [cpu\#]}
+\item[Purpose] Read and list a range of memory as 8-bit bytes.
+\item[Description] Like \cmd{mem}, but each printed value is 8 bits and sixteen
+	bytes are printed per line. The length is in bytes and defaults to 64. The
+	optional trailing \cmd{cpu\#} selects the processor whose diagnostic
+	access window \cmd{-asi} uses.
+\item[Options] The options of \cmd{mem} apply.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> memb 0x40000000 4
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{wmem}
+\cmdsyn{wmem [-bsize bytes] [-delay ms] [-wprot] [-asi asi] address data [data...] [cpu\#]}
+\item[Purpose] Write 32-bit words to memory.
+\item[Description] Writes the 32-bit value \cmd{data} to \cmd{address}. Several
+	data words may be given; they are stored at consecutive addresses. Every
+	value is taken as an integer and keeps the low 32 bits, so a larger or
+	negative value is truncated. The optional trailing \cmd{cpu\#} selects
+	the processor whose diagnostic access window \cmd{-asi} uses.
+\item[Options]
+	\begin{itemize}
+		\item \cmd{-bsize bytes} writes the values in blocks of \cmd{bytes}
+			and groups the values until the block is full. Without the
+			option all values are written in one block.
+		\item \cmd{-delay ms} waits \cmd{ms} milliseconds between blocks.
+			When the delay is non-zero and no block size is given, every
+			word is written in its own block.
+		\item \cmd{-wprot} is accepted and has no effect; uviemon writes no
+			write-protection register.
+		\item \cmd{-asi asi} writes through the diagnostic access window of
+			the selected processor with the alternate space identifier
+			\cmd{asi}, from 0 to 0xff. The previous identifier is not
+			restored.
+	\end{itemize}
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> wmem 0x40000000 0xABCD1234 0xABCD1234
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{wmemh}
+\cmdsyn{wmemh [-bsize bytes] [-delay ms] [-wprot] [-asi asi] address data [data...] [cpu\#]}
+\item[Purpose] Write 16-bit half-words to memory.
+\item[Description] Writes the 16-bit value \cmd{data} to \cmd{address}, and any
+	further values to consecutive addresses. Each half-word is merged into
+	the 32-bit word that holds it with a read-modify-write so that the
+	neighbouring half-word keeps its value. Without \cmd{-bsize} every
+	half-word is written on its own; with \cmd{-bsize} the half-words are
+	grouped until the block is full and the words covering the group are
+	read, merged and written together. Every value is taken as an integer
+	and keeps the low 16 bits. The optional trailing \cmd{cpu\#} selects the
+	processor whose diagnostic access window \cmd{-asi} uses.
+\item[Options] The options of \cmd{wmem} apply; \cmd{-bsize} is rounded up to a
+	whole half-word.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> wmemh 0x40000000 0xABCD 0x1234
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{wmemb}
+\cmdsyn{wmemb [-bsize bytes] [-delay ms] [-wprot] [-asi asi] address data [data...] [cpu\#]}
+\item[Purpose] Write 8-bit bytes to memory.
+\item[Description] Writes the 8-bit value \cmd{data} to \cmd{address}, and any
+	further values to consecutive addresses. Each byte is merged into the
+	32-bit word that holds it with a read-modify-write so that the
+	surrounding bytes keep their value. Without \cmd{-bsize} every byte is
+	written on its own; with \cmd{-bsize} the bytes are grouped until the
+	block is full and the words covering the group are read, merged and
+	written together. Every value is taken as an integer and keeps the low 8
+	bits. The optional trailing \cmd{cpu\#} selects the processor whose
+	diagnostic access window \cmd{-asi} uses.
+\item[Options] The options of \cmd{wmem} apply; blocks are counted in bytes.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> wmemb 0x40000000 0xAB 0xBC
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{wmems}
+\cmdsyn{wmems [-bsize bytes] [-delay ms] [-wprot] [-asi asi] address string [cpu\#]}
+\item[Purpose] Write a string to memory.
+\item[Description] Writes the characters of \cmd{string}, including the
+	terminating NUL, to \cmd{address}. The bytes are merged into the 32-bit
+	words that hold them so that the surrounding bytes keep their value. Only
+	the partial words at the two ends of the string are read back; the fully
+	covered words in between are written without a read, and the result is
+	stored with a single block write whatever the options say. The command
+	prints nothing on success. The optional trailing \cmd{cpu\#} selects the
+	processor whose diagnostic access window \cmd{-asi} uses.
+\item[Options]
+	\begin{itemize}
+		\item \cmd{-bsize bytes} is accepted for compatibility; the string
+			is always written in one block.
+		\item \cmd{-delay ms} is accepted for compatibility; there is only
+			one block to pace.
+		\item \cmd{-wprot} is accepted and has no effect; uviemon writes no
+			write-protection register.
+		\item \cmd{-asi asi} writes through the diagnostic access window of
+			the selected processor with the alternate space identifier
+			\cmd{asi}, from 0 to 0xff. The previous identifier is not
+			restored.
+	\end{itemize}
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> wmems 0x40001000 hello
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{vmem}
+\cmdsyn{vmem [-bsize bytes] [-delay ms] address [length] [cpu\#]}
+\item[Purpose] Read and list a range of memory as 32-bit words.
+\item[Description] The same read as \cmd{mem}. The \cmd{length} is in bytes
+	and defaults to 64, and a length that does not fill a word reads the
+	whole word. The listing is fixed at four words per line with the ASCII
+	column at the right. The address is translated through the MMU of the
+	processor named by the optional trailing \cmd{cpu\#}, or of the active
+	processor when the selector is left out. The read stops with \cmd{MMU
+	disabled!} when the MMU is turned off, and reports a failed walk as
+	\cmd{Read address 0x... failed (28, Page fault!)}.
+\item[Options] The options of \cmd{mem} other than \cmd{-asi} apply.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> vmem 0x40000000 16
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{vmemh}
+\cmdsyn{vmemh [-bsize bytes] [-delay ms] address [length] [cpu\#]}
+\item[Purpose] Read and list a range of memory as 16-bit half-words.
+\item[Description] Like \cmd{vmem}, but each printed value is 16 bits and eight
+	half-words are printed per line. The ASCII column is at the right.
+\item[Options] The options of \cmd{vmem} apply.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> vmemh 0x40000000 8
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{vmemb}
+\cmdsyn{vmemb [-bsize bytes] [-delay ms] address [length] [cpu\#]}
+\item[Purpose] Read and list a range of memory as 8-bit bytes.
+\item[Description] Like \cmd{vmem}, but each printed value is 8 bits and sixteen
+	bytes are printed per line. The ASCII column is at the right.
+\item[Options] The options of \cmd{vmem} apply.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> vmemb 0x40000000 4
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{vwmem}
+\cmdsyn{vwmem [-bsize bytes] [-delay ms] [-wprot] address data [data...] [cpu\#]}
+\item[Purpose] Write 32-bit words to memory.
+\item[Description] The same write as \cmd{wmem}, with the address translated
+	through the MMU of the processor named by the optional trailing
+	\cmd{cpu\#}, or of the active processor when the selector is left out.
+	The write stops with \cmd{MMU disabled!} when the MMU is turned off, and
+	reports a failed walk as \cmd{Write address 0x... failed (28, Page
+	fault!)}.
+\item[Options] The options of \cmd{wmem} except \cmd{-asi} apply; the
+	translation is repeated at each page boundary.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> vwmem 0x40000000 0xABCD1234 0xABCD1234
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{vwmemh}
+\cmdsyn{vwmemh [-bsize bytes] [-delay ms] [-wprot] address data [data...] [cpu\#]}
+\item[Purpose] Write 16-bit half-words to memory.
+\item[Description] The same write as \cmd{wmemh}, with the address translated
+	through the MMU of the processor named by the optional trailing
+	\cmd{cpu\#}, or of the active processor when the selector is left out.
+\item[Options] The options of \cmd{wmemh} except \cmd{-asi} apply; the
+	translation is repeated at each page boundary.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> vwmemh 0x40000000 0xABCD 0x1234
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{vwmemb}
+\cmdsyn{vwmemb [-bsize bytes] [-delay ms] [-wprot] address data [data...] [cpu\#]}
+\item[Purpose] Write 8-bit bytes to memory.
+\item[Description] The same write as \cmd{wmemb}, with the address translated
+	through the MMU of the processor named by the optional trailing
+	\cmd{cpu\#}, or of the active processor when the selector is left out.
+\item[Options] The options of \cmd{wmemb} except \cmd{-asi} apply; the
+	translation is repeated at each page boundary.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> vwmemb 0x40000000 0xAB 0xBC
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{vwmems}
+\cmdsyn{vwmems [-bsize bytes] [-delay ms] [-wprot] address string [cpu\#]}
+\item[Purpose] Write a string to memory.
+\item[Description] The same write as \cmd{wmems}, with the address translated
+	through the MMU of the processor named by the optional trailing
+	\cmd{cpu\#}, or of the active processor when the selector is left out.
+\item[Options] The options of \cmd{wmems} except \cmd{-asi} apply; the
+	translation is repeated at each page boundary.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> vwmems 0x40001000 hello
+\end{lstlisting}
+\end{cmdref}

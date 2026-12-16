@@ -1,0 +1,86 @@
+\clearpage
+
+\section{Target and Board Information}\label{sec:cmd-info}
+
+\begin{cmdref}{scan}
+\cmdsyn{scan}
+\item[Purpose] Sweep the JTAG instruction opcodes of the target.
+\item[Description] Measures the instruction register length of the device on the
+	JTAG chain, then sweeps the instruction opcodes and lists every opcode
+	that answers with a non-zero data register length, together with that
+	length in bits. The sweep is capped at eight instruction bits. The command
+	needs a JTAG debug link.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> scan
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{ambapp}
+\cmdsyn{ambapp}
+\item[Purpose] List the AMBA plug and play devices.
+\item[Description] Walks the \gls{AMBA} plug and play area of the target and
+	prints one kernel-style record per device: the vendor, the device name,
+	the base address, the interrupt line and the version. The list is the
+	inventory from which the \gls{GRLIB} core commands locate their device.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> ambapp
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{info}
+\cmdsyn{info sys [devname ...] [-l]}
+\cmdsyn{info reg [?options? ?dev?]}
+\cmdsyn{info drivers}
+\cmdsyn{info mkprom2}
+\item[Purpose] Print system information.
+\item[Description] The \cmd{sys} subcommand prints one block per \gls{AMBA} plug
+	and play component: the instance name, the vendor, the long device name,
+	the \gls{AHB} master index where the component is a master, the decoded
+	\gls{AHB} and \gls{APB} address ranges and the interrupt line. The
+	instance names printed here are the \cmd{devname} arguments that the
+	device commands such as \cmd{timer}, \cmd{grcg} and \cmd{spwrtr} accept
+	when more than one core of a kind is present. Device names restrict the
+	report to those devices, in the order given; an unknown name prints
+	nothing. A component whose clock gate is closed is followed by
+	\cmd{Device is clockgated}, a SpaceWire core by \cmd{Number of ports:
+	n}, an AHB SRAM by its 32-bit SRAM size and address, an interrupt
+	controller by \cmd{EIRQ: n}, a SPI controller by its FIFO depth,
+	maximum word length and controller index, a UART by its baud rate and
+	mode, a timer by the scaler and timer widths and the divisor, a memory
+	controller by its PROM, static RAM and SDRAM banks with the
+	SDRAM geometry, a debug support unit by its trace buffer and per-CPU
+	capability and cache report, and a clock gating unit by the
+	initialization note.
+	The \cmd{-l} option prints only the instance, vendor and device
+	line, the \gls{AHB} master index and the address and interrupt lines,
+	omitting the per-device detail lines.
+
+	The \cmd{drivers} subcommand lists all available device drivers, one block
+	per vendor with the driver index, the driver name, the \gls{AMBA} device
+	identification and the supported version range.
+
+	The \cmd{mkprom2} subcommand lists basic \cmd{mkprom2} command line
+	switches derived from the memory controller and output UART
+	configuration.
+
+	The \cmd{reg} subcommand prints system registers. If a device name is
+	passed, only registers for that device are printed. A device name may be
+	suffixed with \cmd{:register} to print only that register, or with
+	\cmd{:group} to print every register whose name starts with
+	\cmd{group::}. The \cmd{-v} option prints the field names and values of
+	each register. The \cmd{-l} option prints the register names and reads
+	no register value. The \cmd{-x} option takes the register values from
+	the argument list: every device selector is followed by a constant
+	value, which replaces the value read from the target. The \cmd{-all}
+	option prints all registers, including those hidden from the default
+	set.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> info sys
+\end{lstlisting}
+\end{cmdref}

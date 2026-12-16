@@ -1,0 +1,539 @@
+\chapter{Scripting with Lua}\label{cha:scripting}
+
+\section{Optional Build}
+
+The Lua integration is optional. The build variable \cmd{LUA} selects it,
+and the default \cmd{auto} enables the integration when the host has a Lua
+development package that \cmd{pkg-config} can find: Lua 5.5, 5.4 or 5.3,
+either as \cmd{lua5.5}/\cmd{lua5.4}/\cmd{lua5.3} or as
+\cmd{lua-5.5}/\cmd{lua-5.4}/\cmd{lua-5.3}. The variable can
+also force one of the two states:
+
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+make -C src            # LUA=auto: enable when a supported package is found
+make -C src LUA=1      # require Lua, fail if no package is found
+make -C src LUA=0      # build without the integration
+\end{lstlisting}
+
+A build without Lua has no \cmd{lua} command and no \cmd{lua} entry in the
+\cmd{help} list. The rest of the console is unchanged.
+
+\section{Running a Script}
+
+The command runs a script file with its arguments, a script on standard
+input, or an inline chunk:
+
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+lua <script.lua> [args...]
+lua - [args...]
+lua -e <chunk>
+\end{lstlisting}
+
+For the file form, \cmd{arg[0]} is the script path and \cmd{arg[1]} to
+\cmd{arg[n]} are the arguments. The \cmd{-} form reads the script from
+standard input and is available only in an \cmd{--execute} string and in a
+start-up batch file named by \cmd{--batch}, before the interactive console
+takes over that stream; it is refused at the interactive prompt and in a
+batch file run with the \cmd{batch} verb. For the stdin form \cmd{arg[0]} is
+\cmd{-}. For the chunk form there is no \cmd{arg} table. Every invocation
+creates a fresh interpreter, so a global set by one script is not visible to
+the next.
+
+A syntax or runtime error prints
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+lua: <source>:<line>: <message>
+\end{lstlisting}
+
+and leaves the console running. When the console ends, a failed script, a
+failed extension import or a failed extension command handler makes the
+process exit status 1; this holds for a run started with \cmd{--batch} or
+\cmd{--execute} as well as for an interactive session. The failed status is
+sticky: a later successful script or a \cmd{quit} does not clear it.
+
+\section{Sandbox and Limits}
+
+The base, table, string, math, utf8 and coroutine libraries are available.
+The file, operating-system, package and debug libraries are not, and the
+\cmd{dofile} and \cmd{loadfile} calls are not available. The interpreter
+therefore has no direct access to host files or processes and cannot load
+native code. The command bridge still runs any console command, including
+\cmd{shell}, so the sandbox limits accidental reach and does not contain a
+hostile script; a script is operator input like a batch file.
+
+Each run has a memory budget of 64 MiB, enforced by a custom allocator. An
+allocation beyond the budget raises a Lua memory error, which is reported like
+any other script error. A count hook runs every 100000 instructions and polls
+the interrupt flag, so \cmd{Ctrl-C} stops a running script and returns to the
+console. There is no wall-clock timeout: a script that blocks in a target
+access is bound by the timeout of that access.
+
+\section{Writing and Using Extensions}\label{sec:lua-extensions}
+
+A console extension is a Lua file on the host that registers one or more
+console commands. Extension files are loaded with the \cmd{import} command
+into a persistent interpreter that lives for the rest of the console
+session; an extension command becomes part of the console command set.
+The \cmd{import} command is present only in a build made with Lua support.
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+import lua <directory>
+\end{lstlisting}
+
+The command scans the named host directory and loads every regular file
+whose name ends in the lower-case suffix \cmd{.lua} in sorted filename order.
+Other names and entries that are not regular files are ignored. The sorted
+order lets a file use helper functions defined by an earlier file in the same
+directory. Each file is executed as a Lua chunk once per import call; during
+loading \cmd{arg[0]} is the path of the file and the \cmd{arg} table has no
+other entries. The first import that finds at least one file creates the
+persistent extension interpreter; later imports reuse that interpreter. The
+extension interpreter has the same libraries, 64 MiB memory budget and
+interrupt hook as the one-shot \cmd{lua} command, with the addition of
+\cmd{uv.register\_command}.
+
+\subsection{A Small Extension}
+
+The following file, \cmd{lua\_ext/demo.lua}, defines two commands.
+\cmd{peek address} reads and prints one 32-bit word of target memory, and
+\cmd{tick} increments and prints a counter kept in the extension interpreter:
+
+\Needspace*{42\baselineskip}
+\begin{lstlisting}[style=lua]
+local count = 0
+
+local ok, err = uv.register_command("peek", function(command, args)
+	if #args ~= 1 then
+		print("usage: peek address")
+		return
+	end
+
+	local address = tonumber(args[1])
+	if address == nil then
+		print("usage: peek address")
+		return
+	end
+
+	local words, read_err = uv.mem(address, 1, 32)
+	if type(words) ~= "table" then
+		error(read_err, 0)
+	end
+
+	print(string.format("0x%08x: 0x%08x", address, words[1]))
+end)
+
+if not ok then
+	error(err, 0)
+end
+
+ok, err = uv.register_command("tick", function(command, args)
+	if #args ~= 0 then
+		print("usage: tick")
+		return
+	end
+
+	count = count + 1
+	print("tick " .. count)
+end)
+
+if not ok then
+	error(err, 0)
+end
+\end{lstlisting}
+
+The file is loaded from the console with the \cmd{import} command. The
+command reports how many commands the import registered, and the new commands
+are then called like any built-in command:
+
+\Needspace*{10\baselineskip}
+\begin{lstlisting}
+uviemon> import lua lua_ext
+Imported 2 Lua commands from lua_ext
+uviemon> peek 0x40000000
+uviemon> tick
+tick 1
+uviemon> tick
+tick 2
+\end{lstlisting}
+
+The \cmd{peek} command prints the address and the word it read in the form
+\cmd{0x40000000: 0x...}; the value depends on the connected target. The
+counter kept by \cmd{tick} survives between command invocations because the
+extension handler runs in the persistent interpreter.
+
+\subsection{Handler Arguments and Output}
+
+An extension command is a Lua function registered with
+\cmd{uv.register\_command(name, handler)}. When the console runs the command,
+it calls the handler with two arguments:
+
+\begin{itemize}
+	\item \cmd{command}: the registered command name as a string;
+	\item \cmd{args}: a one-based table of the parameter strings.
+\end{itemize}
+
+The console splits the line into tokens and removes the quotes before
+dispatch, so \cmd{args[i]} holds one token with the quotes already removed.
+The numeric and boolean conversions of built-in commands are not applied; the
+handler checks the number of parameters and converts a parameter with
+\cmd{tonumber} or its own parser. The Lua \cmd{tonumber} function accepts
+decimal and \cmd{0x}-prefixed hexadecimal integers and treats a leading zero
+as decimal; it does not accept the \cmd{0b} or \cmd{0o} prefixes or a
+leading-zero octal form. A handler that accepts those forms must parse them
+itself. The parameter limits of the console apply: at most sixteen parameters
+of up to 255 characters each, and a hash mark that starts a word is a comment
+unless it is quoted.
+
+The handler writes its output with \cmd{print} (or another function that
+writes to standard output). Its return values are discarded by the console
+dispatcher. An error raised in the handler, for example with
+\cmd{error(message, 0)}, is reported on standard error as
+\cmd{lua: <message>}, sets the process failure status and leaves the console
+running. The command is still recognised as an extension command and later
+commands continue to run.
+
+\subsection{Registering Commands}
+
+\cmd{uv.register\_command(name, handler)} is available in the persistent
+extension interpreter and is not present in the one-shot \cmd{lua}
+interpreter, where it is \cmd{nil}. The name is non-empty and consists of
+ASCII letters, digits, underscore, hyphen and dot, up to 255 characters;
+names are matched exactly. The handler must be a function.
+
+On success the call returns \cmd{true}. On failure it returns \cmd{nil} and a
+one-line message without raising an error. Registration fails for an invalid
+name, a non-function handler, a built-in command name and a name already
+registered by an earlier extension file. The wrapper below is the usual way
+to make a failed registration an import error:
+
+\Needspace*{7\baselineskip}
+\begin{lstlisting}[style=lua]
+local ok, err = uv.register_command("my_command", handler)
+if not ok then
+	error(err, 0)
+end
+\end{lstlisting}
+
+Commands registered by an extension do not appear in the \cmd{help} list and
+have no detailed help page; an extension command that needs help
+documentation provides its own \cmd{help} subcommand or prints a usage line.
+The \cmd{help} command answers \cmd{No detailed help for '<name>'.} for an
+unregistered or extension name.
+
+\subsection{Import Errors and Output}
+
+The \cmd{import} command prints the number of newly registered commands, for
+example \cmd{Imported 2 Lua commands from lua\_ext}, or
+\cmd{Imported 0 Lua commands from lua\_ext} when a file registered no command
+or the directory contained no \cmd{.lua} file. An import of a directory with
+no \cmd{.lua} files does not create the extension interpreter.
+
+A missing or unreadable directory is reported on standard error as a
+\cmd{lua: import:} diagnostic, marks the process failure status and ends that
+import; commands already registered remain available. A syntax or runtime
+error in an extension file prints a \cmd{lua:} diagnostic, marks the process
+failure status, and loading continues with the remaining files in the
+directory. Commands registered by earlier files, or by the failing file
+before the error, remain registered and are included in the reported count.
+
+\subsection{State, Scope and Re-import}
+
+The extension interpreter and its commands live until the application exits.
+Globals, tables and helper functions defined by an extension file remain
+visible to later files in the same import and to later imports; the handler of
+a registered command also sees the globals of the extension interpreter.
+There is no command to unregister or replace an extension command, and a
+second registration of an existing name is refused. To change an extension,
+start a new \cmd{uviemon} session or register the changed command under a new
+name.
+
+The one-shot \cmd{lua} command and \cmd{lua -e} still create a fresh
+interpreter with no access to extension globals, and \cmd{uv.register\_command}
+is not available there. Registered extension commands are dispatched by the
+console, so a one-shot script can invoke them through \cmd{uv.command}.
+Extension commands are searched only after the built-in commands, so a
+built-in command name always takes precedence and cannot be replaced.
+
+\section{The Bundled IWF Flash Extension}
+
+The bundled \cmd{src/extensions/iwf\_flash.lua} extension models the FlightOS
+IWF FPGA NAND flash driver. It is loaded like any other extension:
+\cmd{import lua src/extensions} registers its \cmd{iwf\_flash} console command
+and exposes the driver operations \cmd{read\_page}, \cmd{write\_page},
+\cmd{erase\_block}, \cmd{block\_valid}, \cmd{is\_bad\_block}, \cmd{init},
+\cmd{read\_status}, \cmd{read\_word}, \cmd{write\_word}, \cmd{mem\_status}
+and \cmd{mem\_edac}. Its default register bases are taken from the
+\cmd{iwf\_fpga.h} header, and its page and block geometry from
+\cmd{iwf\_flash.h}; they can be changed at run time with the configuration
+call:
+
+\Needspace*{6\baselineskip}
+\begin{lstlisting}[style=lua]
+iwf_flash.configure({mem_ctrl = 0x..., flash_cmd = 0x...,
+                     flash_addr = 0x..., flash_status = 0x...,
+                     flash_data = 0x...})
+\end{lstlisting}
+
+Called without an argument, \cmd{configure} returns a copy of the current
+addresses. The addresses must be 32-bit aligned and no larger than
+\cmd{0xfffffff0}. From the console the same operation is available as
+\cmd{iwf\_flash configure [<name> <address> ...]}; without arguments it prints
+the current bases. The command also provides \cmd{init}, \cmd{status},
+\cmd{valid}, \cmd{erase}, \cmd{read} and \cmd{write}; \cmd{write} takes the
+1024 source words from a target memory address. Target access uses the same
+debug-link memory path as \cmd{uv.mem} and \cmd{uv.wmem}.
+
+\section{The uv API}
+
+The global \cmd{uv} table is the scripting interface to the monitor. The
+functions that change or inspect the target use the same layers as the console
+commands, so a script sees the same values.
+
+\subsection{Command bridge}
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}[style=lua]
+text, status = uv.command(line)
+\end{lstlisting}
+
+Runs \cmd{line} through the console command stream and returns its printed
+output and a status. The status is 0 when the command was recognised and 1
+when it was not. The \cmd{quit} and \cmd{exit} commands are refused with the
+message \cmd{not allowed from lua}, because a script must not end the console.
+Output is captured per call and is capped at 8 MiB; beyond the cap the text
+ends with \cmd{[lua: output truncated]}. Two settings change the capture:
+
+\begin{itemize}
+	\item \cmd{uv.settings.captured} (default \cmd{true}) selects the
+		capture. When it is \cmd{false} the command output goes to the
+		console and the returned text is empty.
+	\item \cmd{uv.settings.echo\_result} (default \cmd{false}) also writes
+		the captured text to the console.
+\end{itemize}
+
+The capture combines the standard output and the standard error streams. It
+does not preserve their relative order.
+
+\subsection{Memory}
+
+\Needspace*{5\baselineskip}
+\begin{lstlisting}[style=lua]
+values = uv.mem(address, count [, width [, cpu]])
+written = uv.wmem(address, values [, width [, cpu]])
+\end{lstlisting}
+
+Reads or writes \cmd{count} elements of \cmd{width} bits, where \cmd{width}
+is 8, 16 or 32 and defaults to 32. The optional \cmd{cpu} argument defaults to
+the active processor. The element order is the lane order of \cmd{memh} and
+\cmd{memb}: the first element is the most significant half-word or byte of the
+first 32-bit word. \cmd{uv.mem} returns a table of integers and \cmd{uv.wmem}
+returns the number of elements written. A read or write of less than 32 bits
+shares its covering 32-bit words with the neighbouring lanes and leaves those
+lanes unchanged.
+
+\subsection{Registers and processors}
+
+\Needspace*{10\baselineskip}
+\begin{lstlisting}[style=lua]
+value = uv.reg.get(name [, cpu])
+ok = uv.reg.set(name, value [, cpu])
+count = uv.cpu.count()
+active = uv.cpu.active()
+enabled = uv.cpu.enabled(cpu)
+ok = uv.cpu.set_active(cpu)
+ok = uv.cpu.set_enabled(cpu, state)
+\end{lstlisting}
+
+The register functions accept the register names of the \cmd{reg} command.
+An integer register returns a Lua integer; a floating-point or double register
+returns a Lua number, and the setter takes a Lua number. A Lua number is a
+double, so a double-register value that needs more than 53 significant bits
+loses its low bits on the round trip. An unknown name or an out-of-range
+processor is reported through the error convention below.
+The processor functions address the same per-core state as the \cmd{cpu}
+command.
+
+\subsection{Target identity}
+
+\Needspace*{8\baselineskip}
+\begin{lstlisting}[style=lua]
+kind = uv.target.cpu_type()
+hz = uv.target.clock()
+banks = uv.target.ram_banks()
+sdram = uv.target.sdram()
+entry = uv.target.entry_point(cpu)
+\end{lstlisting}
+
+\cmd{uv.target.cpu\_type()} returns \cmd{GR712RC}, \cmd{GR740} or \cmd{GR716}.
+\cmd{uv.target.ram\_banks()} returns an array of tables with the members
+\cmd{base}, \cmd{size}, \cmd{kind} (one of \cmd{sram}, \cmd{sdram},
+\cmd{ahb\_sram} or \cmd{generic}) and \cmd{cacheable}. \cmd{uv.target.sdram()}
+returns a table with \cmd{count} and \cmd{size\_mb}, or \cmd{nil} when no
+SDRAM is reported. \cmd{uv.target.entry\_point(cpu)} returns the entry point
+of the processor, or \cmd{nil} and \cmd{no entry point} when none is set.
+
+\subsection{Symbols, version and interruption}
+
+\Needspace*{7\baselineskip}
+\begin{lstlisting}[style=lua]
+address = uv.symbols.lookup(name)
+symbols = uv.symbols.list()
+version = uv.version()
+interrupted = uv.interrupted
+\end{lstlisting}
+
+\cmd{uv.symbols.lookup} resolves a name in the table loaded by the
+\cmd{symbols} command. \cmd{uv.symbols.list} returns that whole table as an
+array of tables with the members \cmd{name}, \cmd{address} and \cmd{type},
+the last being the ELF symbol type. \cmd{uv.version()} returns the monitor
+version.
+\cmd{uv.interrupted} is a read-only boolean that reports whether an interrupt
+was requested; an attempt to assign to it raises an error.
+
+\subsection{Image files}
+
+\Needspace*{5\baselineskip}
+\begin{lstlisting}[style=lua]
+ok = uv.file.load(path [, address [, cpu]])
+ok = uv.file.save(path, address, length [, binary])
+\end{lstlisting}
+
+\cmd{uv.file.load} runs the \cmd{load} command on the named image and returns
+\cmd{true} when the upload was recorded. \cmd{uv.file.save} runs \cmd{dump},
+or \cmd{bdump} when \cmd{binary} is true, and returns \cmd{true} when the file
+was written. Both return \cmd{nil} and the console text when the command
+failed. The functions are wrappers over the console verbs, so they use the
+same file handling and do not widen the sandbox: the Lua file library remains
+closed.
+
+\subsection{Devices}
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}[style=lua]
+devices = uv.devices.list()
+\end{lstlisting}
+
+\cmd{uv.devices.list} returns the AMBA plug and play inventory as an array of
+tables with the members \cmd{name}, \cmd{vendor}, \cmd{vendor\_name},
+\cmd{device}, \cmd{version}, \cmd{irq}, \cmd{base}, \cmd{kind}, \cmd{index} and
+\cmd{bus}. \cmd{name} and \cmd{vendor\_name} are the identification strings,
+\cmd{vendor} and \cmd{device} the numeric identifiers, \cmd{version} the core
+version and \cmd{irq} the interrupt line. \cmd{base} is the decoded base of a
+slave record and is zero for a master record. \cmd{kind} is
+\cmd{ahb\_master}, \cmd{ahb\_slave} or \cmd{apb\_slave}, \cmd{index} is the
+record position in its own table and \cmd{bus} the ordinal of the bus that
+carries it, which orders the records as the scan found them.
+
+\subsection{Debug support unit}
+
+\Needspace*{11\baselineskip}
+\begin{lstlisting}[style=lua]
+base = uv.dsu.base([cpu])
+ctrl = uv.dsu.ctrl([cpu])
+down = uv.dsu.powered_down([cpu])
+asi = uv.dsu.asi([cpu])
+ok = uv.dsu.set_asi(asi [, cpu])
+value = uv.dsu.read(address [, cpu])
+ok = uv.dsu.write(address, value [, cpu])
+regs = uv.dsu.window(kind [, cwp [, cpu]])
+\end{lstlisting}
+
+These functions read the debug support unit of the optional processor
+\cmd{cpu}, which defaults to the active processor. \cmd{uv.dsu.base} returns
+the DSU base address, \cmd{uv.dsu.ctrl} the DSU control register and
+\cmd{uv.dsu.powered\_down} whether the processor is powered down.
+\cmd{uv.dsu.asi} returns the ASI selector and \cmd{uv.dsu.set\_asi} sets it.
+\cmd{uv.dsu.read} and \cmd{uv.dsu.write} read and write a 32-bit word through
+the selected ASI. \cmd{uv.dsu.window} returns the eight registers of an
+\cmd{in}, \cmd{out}, \cmd{local} or \cmd{global} window; \cmd{cwp} defaults to
+0 and must be between 0 and 7 for every kind, including \cmd{global}. The
+global window returns the same global registers whatever valid \cmd{cwp} is
+given. An unknown kind, a window outside the
+eight windows and an out-of-range processor are reported through the error
+convention below.
+
+\subsection{Trace buffers}
+
+\Needspace*{9\baselineskip}
+\begin{lstlisting}[style=lua]
+enabled = uv.trace.enabled([cpu])
+ok = uv.trace.set_enabled(state [, cpu])
+ctrl = uv.trace.ahb_ctrl([cpu])
+ok = uv.trace.set_ahb_ctrl(value [, cpu])
+entries = uv.trace.instruction([lines [, cpu]])
+entries = uv.trace.ahb([lines [, cpu]])
+\end{lstlisting}
+
+\cmd{uv.trace.enabled} reports the instruction-trace enable bit of the DSU
+control register and \cmd{uv.trace.set\_enabled} sets it.
+\cmd{uv.trace.ahb\_ctrl} reads and \cmd{uv.trace.set\_ahb\_ctrl} writes the AHB
+trace control register.
+
+\cmd{uv.trace.instruction} returns the newest entries of the instruction
+trace buffer, \cmd{lines} of them and ten by default, as an array of tables
+with the members \cmd{time}, \cmd{pc}, \cmd{parameter}, \cmd{opcode},
+\cmd{trapped}, \cmd{error} and \cmd{multi\_cycle}; a continuation line of a
+multi-cycle instruction has \cmd{multi\_cycle} set. \cmd{uv.trace.ahb}
+returns the newest entries of the AHB trace buffer, the whole buffer by
+default, as an array of tables with the members \cmd{time}, \cmd{address},
+\cmd{data}, \cmd{write}, \cmd{trans}, \cmd{size}, \cmd{burst}, \cmd{master},
+\cmd{lock}, \cmd{resp} and \cmd{irq}. \cmd{data} is an array with the four
+words of the 128-bit bus of the GR740, most significant first, and the single
+word of a 32-bit bus otherwise. Both read functions return \cmd{nil} and
+\cmd{trace is disabled} when the buffer is not enabled.
+
+\subsection{MMU}
+
+\Needspace*{5\baselineskip}
+\begin{lstlisting}[style=lua]
+registers = uv.mmu.registers([cpu])
+result = uv.mmu.translate(va [, ctx [, cpu]])
+\end{lstlisting}
+
+\cmd{uv.mmu.registers} sets the DSU ASI selector of the selected processor
+to the MMU ASI (\cmd{0x19}) before reading, so \cmd{uv.dsu.asi()} then
+reports that selector unless it is set again. It returns the SRMMU control,
+context, context-table pointer, fault status and fault address registers as
+the members \cmd{ctrl}, \cmd{ctx}, \cmd{ctp}, \cmd{fsr} and \cmd{far}.
+
+\cmd{uv.mmu.translate} walks the page table of \cmd{va} and returns a table
+with the members \cmd{va} and \cmd{status}; \cmd{status} is \cmd{valid},
+\cmd{invalid}, \cmd{disabled} or \cmd{past\_end}. A valid translation also
+carries \cmd{pa} and \cmd{pte}. The optional \cmd{ctx} selects a context
+instead of the context register; a negative value selects the context
+register, which is the default.
+
+\subsection{Errors}
+
+A function that can fail returns \cmd{nil} and a one-line message instead of
+its value:
+
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> lua -e "local v, e = uv.reg.get('nosuch'); print(v, e)"
+nil	unknown register "nosuch"
+\end{lstlisting}
+
+\section{Example}
+
+\Needspace*{11\baselineskip}
+\begin{lstlisting}[style=lua]
+local cpu = uv.target.cpu_type()
+local words = uv.mem(0x40000000, 2)
+print(string.format("%s %08x %08x", cpu, words[1], words[2]))
+
+local out, status = uv.command("info sys")
+if status == 0 then
+  print(out)
+end
+\end{lstlisting}
+
+\section{Compatibility}
+
+The integration supplies a Lua interpreter with a typed API. A command that
+changes the console or transfers data keeps its console behaviour; a script
+reaches the same data through the \cmd{uv} functions.

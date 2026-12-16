@@ -1,0 +1,171 @@
+\chapter{Command-Line Switches}\label{cha:switches}
+
+\cmd{uviemon} is started with a set of long options. Invoking it with no
+arguments prints \cmd{No command specified.} and exits with status 1; with at
+least one switch, the lack of a transport switch selects the default JTAG link.
+It takes no short options,
+with the exception of the four single-dash forms \cmd{-ni}, \cmd{-nb},
+\cmd{-edac} and \cmd{-u}, which are accepted as an alternate spelling of
+\cmd{--no-init}, \cmd{--no-break-on-traps}, \cmd{--edac} and \cmd{--uart}.
+The switches that choose a transport, \cmd{--ftdi}, \cmd{--rmap} and
+\cmd{--eth}, and the UART switch \cmd{-u}, \cmd{--uart} take an optional
+argument; a following non-option word becomes that argument, except that a
+word after \cmd{--ftdi} is taken only when it is a valid backend name.
+
+\begin{noteenv}
+\textbf{Caution:} \cmd{--no-init} skips the target initialisation and leaves
+the memory and register state of a running system undisturbed; use it only
+when that state must be preserved. \cmd{--no-break-on-traps} leaves the cores
+running when they take an error trap, so a fault does not stop the target in
+the debugger.
+\end{noteenv}
+
+\begin{longtable}{@{}p{4.6cm}p{9.6cm}@{}}
+	\hline
+	\textbf{Switch} & \textbf{Effect} \\
+	\hline
+	\endhead
+	\cmd{--help} & Print the list of switches and exit. \\
+	\cmd{--info} & Print the programme version, the source URL and the
+		selected JTAG driver library version, then exit. \\
+	\cmd{--jtag-list} & List the attached \gls{FTDI} JTAG cables, then exit. \\
+	\cmd{--jtag-cable <num>} & Open the JTAG cable with index \cmd{num}. The
+		index is the one printed by \cmd{--jtag-list}. \\
+	\cmd{--batch <file>} & Run the commands in \cmd{file} at start-up, before
+		the interactive console. \\
+	\cmd{--execute <command>} & Run one command at start-up, before any batch
+		file. \\
+	\cmd{--echo} & Echo the commands read from a batch file. \\
+	\cmd{--ftdi [libftdi|d2xx]} & Select the \gls{FTDI} transport backend.
+		The default is \cmd{libftdi}; \cmd{d2xx} selects the vendor
+		driver, if it was built in. \\
+	\cmd{--d2xx} & Select the \gls{FTDI} D2XX transport backend, if it was
+		built in. \\
+	\cmd{--ftdifreq <div>} & Set the JTAG clock divisor, 0 to 65535. \\
+	\cmd{--rmap [HOST[:PORT]]} & Use the \gls{RMAP} debug link through a
+		\gls{GRESB} endpoint; default \cmd{localhost:1234}. \\
+	\cmd{--eth [<ip>]} & Use the Ethernet \gls{EDCL} debug link; default
+		target \cmd{192.168.0.51}. \\
+	\cmd{--eth-bufsize <kB>} & Set the \gls{EDCL} buffer size, one of
+		1, 2, 4, 8, 16, 32, 64; default 1. \\
+	\cmd{-ni}, \cmd{--no-init} & Attach without target initialisation. \\
+	\cmd{-nb}, \cmd{--no-break-on-traps} & Do not break on error traps. \\
+	\cmd{-edac}, \cmd{--edac} & Enable \gls{EDAC} in the memory controllers
+		that support it. \\
+	\cmd{-u [<num>]}, \cmd{--uart [<num>]} & Forward the console I/O of
+		UART \cmd{num} to this console. \\
+	\hline
+\end{longtable}
+
+\section{Informational Switches}
+
+\begin{description}[style=nextline]
+	\item[\cmd{--help}]
+		Prints the usage list of every switch and exits. It is the same
+		list that is shown on an unrecognised switch.
+	\item[\cmd{--info}]
+		Prints the programme name, the source URL, the version number and
+		the library version reported by the active JTAG backend, then
+		exits. When \cmd{--rmap} or \cmd{--eth} is selected, the active
+		JTAG backend is the default FTDI backend, so its version is
+		printed. No transport configuration is reported.
+	\item[\cmd{--jtag-list}]
+		Enumerates the \gls{FTDI} cables that the host can see and prints
+		their indices. Run it once to learn the index to pass to
+		\cmd{--jtag-cable}. The switch lists the cables and exits; it does
+		not open a session.
+\end{description}
+
+\section{Transport Switches}
+
+\begin{description}[style=nextline]
+	\item[\cmd{--jtag-cable <num>}]
+		Opens the JTAG cable with the given index. The index is zero-based
+		and is the number printed by \cmd{--jtag-list}. This is the switch
+		that selects the JTAG link; without it in a session that names no
+		other transport, \cmd{uviemon} opens cable index 0.
+	\item[\cmd{--ftdi [libftdi|d2xx]}]
+		Selects the host driver of the JTAG cable. A bare \cmd{--ftdi}
+		selects libftdi1, the same as \cmd{--ftdi libftdi}; the name
+		\cmd{ftdi} is also accepted for libftdi1. The value \cmd{d2xx}
+		selects the vendor driver, if it was built in. An invalid value
+		attached with \cmd{=} is rejected; a following word that is not a
+		valid backend name is not consumed as the argument and remains an
+		ordinary argument.
+	\item[\cmd{--d2xx}]
+		A shorthand for \cmd{--ftdi d2xx}, if the vendor driver was built
+		in.
+	\item[\cmd{--ftdifreq <div>}]
+		Sets the JTAG test clock divisor. The divisor is between 0 and
+		65535 and sets the test clock to
+		$\mathrm{TCK} = 60\,\mathrm{MHz} / (2\,(1 + \mathrm{div}))$.
+		The default divisor is 4, a test clock of 6 MHz. A divisor of 0
+		gives the 30 MHz that the serialiser can drive.
+	\item[\cmd{--rmap [HOST[:PORT]]}]
+		Selects the \gls{RMAP} debug link. The optional argument names the
+		\gls{GRESB} endpoint or the \cmd{spw\_bridge} RMAP server to talk
+		to, as \cmd{HOST} or \cmd{HOST:PORT}. Without the argument the
+		backend uses \cmd{localhost:1234}. The port must be between 1 and
+		65535.
+	\item[\cmd{--eth [<ip>]}]
+		Selects the Ethernet \gls{EDCL} debug link. The optional argument
+		is the IPv4 address of the target; without it the backend uses
+		\cmd{192.168.0.51}.
+	\item[\cmd{--eth-bufsize <kB>}]
+		Forces the \gls{EDCL} total buffer size in kilobytes. The value
+		must be one of 1, 2, 4, 8, 16, 32 or 64. The buffer bounds the
+		data payload of a single \gls{EDCL} request, so a larger buffer
+		carries more words per datagram. The default is 1 kB. This switch
+		is meaningful only together with \cmd{--eth}. It sets the
+		host-side request limit only and neither reads nor changes the
+		target's EDCL buffer configuration; the \cmd{edcl} command
+		prints the buffer size field read from the \gls{GRETH} core, and
+		the host value should match it.
+\end{description}
+
+\section{Session Switches}
+
+\begin{description}[style=nextline]
+	\item[\cmd{--execute <command>}]
+		Runs a single command after the target has been opened and the
+		initial attach has completed, before the console prompt and
+		before any batch file. Use it for a one-off action such as reading
+		a register before the console starts.
+	\item[\cmd{--batch <file>}]
+		Runs the commands in a batch file at start-up. The batch file is
+		read with the same grammar as the interactive console and is
+		described in \nameref{cha:console}. The \cmd{--execute} command,
+		if present, runs first. If the file does not exist or cannot be
+		opened, the monitor prints an error and exits with status 1
+		before it connects to the target.
+	\item[\cmd{--echo}]
+		Echoes every command read from a batch file before it is run. It
+		is useful when a batch session is recorded in a log.
+	\item[\cmd{-ni}, \cmd{--no-init}]
+		Attaches to the target without the destructive initialisation that
+		a normal attach performs. The plug and play information is read
+		and the devices are detected, but the memory and register state is
+		left alone. Use it to inspect a running system without disturbing
+		it.
+	\item[\cmd{-nb}, \cmd{--no-break-on-traps}]
+		Leaves the cores running when they take an error trap. Without it,
+		the break-on-error-traps bit of the \gls{DSU} control register is
+		set and the core stops in the debugger on such a trap.
+	\item[\cmd{-edac}, \cmd{--edac}]
+		Enables the \gls{EDAC} of the memory controllers that support it.
+		On the \gls{GR712RC} this selects the memory controller mode with
+		the error detection and correction; on the \gls{GR740} it enables
+		the \gls{EDAC} bits of the memory controller configuration, and on
+		the GR716 it sets the same memory controller bits as on the
+		\gls{GR740}.
+	\item[\cmd{-u [<num>]}, \cmd{--uart [<num>]}]
+		Forwards the console I/O of the APBUART with index
+		\cmd{num} to this console. The index is zero-based and follows
+		the order of the \cmd{info sys} report; without it the first
+		UART is selected. The UART is put in FIFO debug mode when its
+		control register reports the FIFOs-available bit and in
+		loop-back mode otherwise, and the selected mode is re-applied
+		whenever the target is resumed. Use the \cmd{forward} command to
+		enable, disable or reconfigure the forwarding at run time.
+		Without this switch no forwarding is active.
+\end{description}

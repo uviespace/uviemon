@@ -1,0 +1,139 @@
+\documentclass{report}
+%\usepackage[left = 2cm, right=2cm, top = 1cm]{geometry}
+\usepackage[top = 2cm, bottom = 5cm]{geometry}
+\setlength{\emergencystretch}{3em}
+
+\usepackage[T1]{fontenc}
+\usepackage{textcomp}
+
+%\PassOptionsToPackage{table}{xcolor}
+
+\usepackage{lastpage}
+%\usepackage{geometry}
+\input{shared/template/fonts.tex}
+\input{shared/template/colours.tex}
+\input{shared/template/size.tex}
+\input{shared/template/figures.tex}
+\input{shared/template/util.tex}
+
+\usepackage{tabu}
+\usepackage{colortbl}
+\usepackage{graphicx}
+
+\usepackage{array, ltxtable}
+\usepackage[most]{tcolorbox}
+
+\usepackage{tikz}
+\usetikzlibrary{babel}
+
+\newcommand{\BgThispage}{%
+	\AddToHookNext{shipout/background}{%
+		\put(1in,-1in){%
+			\begin{tikzpicture}[remember picture, overlay]
+			\node[rotate=0, scale=1, opacity=1, anchor=center, inner sep=0pt]
+				at (current page.north) [below]
+				{%
+				\begin{tikzpicture}[remember picture, blend mode = multiply]
+				\fill[white] (-0.5\paperwidth, 0.0)
+						rectangle (0.5\paperwidth, -3.0\logospacing);
+				\fill[uvie-blue!75] (-0.5\paperwidth, -3.0\logospacing)
+						rectangle (0.5\paperwidth, -2.0 * 3.0\logospacing);
+				\fill[uvie-blue] (-0.5\paperwidth, -2.0 * 3.0\logospacing)
+						rectangle (0.5\paperwidth, -2.5 * 3.0\logospacing);
+				\fill[uvie-blue!75] (-0.5\paperwidth, -2.0 * 3.0\logospacing)
+						rectangle (0.5\paperwidth, -1.0\paperheight);
+				\end{tikzpicture}%
+				};
+			\end{tikzpicture}%
+		}
+	}
+}
+
+
+\makeatletter
+\let\doctitle\@title
+\makeatother
+
+\makeatletter
+\let\docdatever\@date
+\makeatother
+
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+
+\def\ifalogo{\includegraphics[height = \medlogoheight]{shared/images/uni_logo_astrophysik_cmyk.eps}}
+\fancypagestyle{plain}{ % call style plain so it is used by chapter pages as well
+	\fancyhf{}
+	\fancyhead[R]{
+		\fontspec{MyriadPro}\docdatever \\
+		\vspace{2em}
+		Page \thepage\ of \pageref{LastPage}
+	}
+
+	\fancyhead[C]{
+		{
+			\fontspec{MyriadPro}
+			\documentid \\
+			\vspace{.7em}
+			\doctitle
+			\vspace{.9em}
+		}
+	}
+	\fancyhead[L]{
+		\ifalogo%
+	}
+}
+\setlength\headheight{80pt}
+\pagestyle{plain}
+
+
+% def \preparedby, \checkedby, \approvedby, \authorisedby, \documentid, \docdatever, \doctitle
+\def\approvalpage{
+	\clearpage
+	\pagestyle{empty}
+	\null
+	\vfil
+
+	{\fontspec{MyriadPro}\fontsize{20}{24}\selectfont\color{uvie-blue}
+	 \doctitle}
+
+	\vspace*{1\baselineskip}
+
+	\begin{tabular}{@{}ll}
+		\textbf{Reference:}   & \documentid \\[2ex]
+		\textbf{Version:}     & \docdatever \\[6ex]
+		\textbf{Prepared by:} & \preparedby \\[1ex]
+		\textbf{Checked by:}  & \checkedby  \\[1ex]
+		\textbf{Approved by:} & \approvedby \\[1ex]
+		\ifdefined\authorisedby
+			\textbf{Authorised by:} & \authorisedby \\[1ex]
+		\fi
+	\end{tabular}
+
+	\vspace*{0.5\baselineskip}
+	{\footnotesize \affiliations}
+
+        \ifdefined\distribution{%
+          \vspace*{1.5\baselineskip}
+          \distribution
+        }
+        \else\relax\fi
+
+	\vfill
+
+	\begin{minipage}[b]{0.9\textwidth}
+	\footnotesize\raggedright
+	\setlength{\parskip}{0.5\baselineskip}
+	%Copyright \copyright \the\year\ University of Vienna \par
+	%This document contains proprietary information and may not be shared with
+	%unauthorised third parties.
+	Copyright \copyright \the\year\ Armin Luntzer \par 
+	This document is distributed under the European Space Agency Public
+	License, Weak Copyleft v2.5 (ESA-PL-2.5). A copy of the licence is
+	included with the distribution.
+	\end{minipage}
+	\vspace*{2\baselineskip}
+	\cleardoublepage
+
+	\pagestyle{plain}
+}

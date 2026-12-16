@@ -1,0 +1,241 @@
+\chapter{Console Operation}\label{cha:console}
+
+\section{Starting the Console}
+
+When \cmd{uviemon} is started with a backend and, optionally, a batch file or a
+start-up command, it connects to the target, performs the initial attach and
+then presents the prompt
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon>
+\end{lstlisting}
+
+The prompt accepts one or more commands, runs them in order and returns to the
+prompt. The console is line-oriented and edited with GNU readline: the arrow
+keys recall and edit previous lines.
+
+Every line entered at the prompt is appended to the history file
+\cmd{.uviemon\_history} in the current working directory of the process, and
+the history is loaded again on the next start. The file name is fixed and
+there is no option to select another history path. The history is written
+after each line, so a console that is killed still keeps the lines entered up
+to that point.
+
+\section{Command Grammar}
+
+A line is read as a sequence of tokens separated by spaces or tabs. A token
+may be enclosed in single or double quotes; the quotes are removed, and a
+quoted token may hold spaces, semicolons and hash marks as part of one word.
+The first token is the command name and the remaining tokens are its
+parameters. A command receives at most sixteen parameters of up to 255
+characters each; parameters beyond the limit and characters beyond the
+length limit are silently dropped before the command runs.
+
+\begin{noteenv}
+\textbf{Caution:} Parameters beyond the sixteenth and characters beyond the
+255-character parameter limit are discarded silently before the command
+runs. A long argument such as a Lua chunk passed to \cmd{lua -e} must
+therefore fit within one 255-character parameter, or be placed in a file and
+run from there.
+\end{noteenv}
+
+\subsection{Numbers}
+
+The console parameter parser reads a decimal number, or a hexadecimal number
+when it is written with a \cmd{0x} prefix; a leading zero does not mean octal
+and the prefix must be lower case. Commands that parse an integer directly,
+such as the memory read and write families and the MDIO commands, also accept
+the \cmd{0b} binary and \cmd{0o} octal prefixes, a leading zero for octal, a
+leading sign and surrounding whitespace; an address must still be non-negative
+and fit in 32 bits, while a write value that does not fit the command width
+keeps its low bits. A parameter that is not a valid number of its position
+makes the command print an argument error and do nothing.
+
+\begin{noteenv}
+\textbf{Caution:} The two numeric parsers interpret a leading zero
+differently. The console parameter parser reads \cmd{010} as decimal ten,
+whereas the direct integer parser of the memory, virtual-memory and MDIO
+commands reads \cmd{010} as octal eight. The direct parser also accepts the
+\cmd{0b} and \cmd{0o} prefixes, which the console parameter parser does not.
+For example, \cmd{run 010} starts at address ten, while \cmd{mem 010 4} reads
+from address eight. Use an explicit \cmd{0x} prefix or a decimal value
+without a leading zero when the base must be unambiguous.
+\end{noteenv}
+
+\subsection{Booleans}
+
+A command that takes a boolean accepts the lowercase words \cmd{enable} and
+\cmd{disable} for the set and clear states, the words \cmd{on}, \cmd{true} and
+\cmd{yes} for the set state and \cmd{off}, \cmd{false} and \cmd{no} for the
+clear state; those last six words are matched regardless of letter case. A
+number is also accepted and is set when it is non-zero.
+
+\subsection{CPU Selectors}
+
+A parameter of the form \cmd{cpuN}, for example \cmd{cpu0} or \cmd{cpu1},
+selects a processor core. The per-core commands accept it, either as the
+trailing parameter or, when another parameter follows, directly after it; the
+position is given with the command. When the selector is absent the command
+acts on the active processor. The \cmd{float} command takes no selector and
+always acts on the active processor.
+
+\subsection{Several Commands on a Line}
+
+A semicolon separates several commands on one line:
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> scan ; info sys ; ambapp
+\end{lstlisting}
+
+The commands are run left to right. A command that fails prints its error and
+the following commands still run, unless the failing command is the console
+exit command.
+
+\subsection{Comments}
+
+A hash mark that starts a word comments the rest of its line; a hash mark
+inside a word is part of that word. A line may therefore carry a trailing
+comment:
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> mem 0x40000000 64     # read the first 64 bytes
+\end{lstlisting}
+
+\subsection{Pasted Blocks}
+
+When a block of several lines is pasted at the prompt, the console runs the
+lines in order, exactly as it runs the lines of a batch file. A paste
+therefore behaves as a short batch session.
+
+\subsection{Leaving the Console}
+
+The commands \cmd{exit} and \cmd{quit} end the console, and the application
+then ends with the process exit code 0; after a failed \cmd{lua} script or
+extension import the exit code is 1 instead. The console ends the line at the
+command token, so an argument that follows either command is ignored. Both
+commands are recognised before the verb table is consulted, so they are always
+available.
+
+\section{Session Run-Time Limit}
+
+A lecture or laboratory installation can cap the run time of a session
+without changing the command line. When \cmd{uviemon} starts, it looks for a
+file named
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+/tmp/.uviemon_timelock_NNN
+\end{lstlisting}
+
+where the suffix is one or more decimal digits giving a positive number of
+seconds; \cmd{60} and \cmd{3600} are both valid. When the file is present,
+the monitor ends the session after that many seconds, counted from the start
+of the process. Several files may be present; the shortest limit applies.
+Removing the file disables the limit.
+
+When the limit expires, a running target is stopped as a console interrupt
+does. The monitor then leaves the console and closes the debug link on its
+normal exit path, with exit status 0, or 1 when a failed Lua script or
+extension import has set the failure status; the target is not reset. This is the
+behaviour an operator obtains with \cmd{Ctrl+C} followed by leaving the
+console, and it is the reason the limit exists: a program that was started
+from a batch file can keep the console busy, and a lecture installation may
+provide no interactive shell from which to send the interrupt. The mechanism
+is intended for lectures and supervised laboratory sessions; an ordinary
+session does not need the file.
+
+\section{Batch Files}
+
+A batch file holds a session that is run without typing. The console reads the
+file line by line with the same grammar as the interactive prompt: comments,
+several commands on a line and blank lines all behave as at the prompt. If the
+file named by \cmd{--batch} does not exist or cannot be opened, the monitor
+prints an error and exits with status 1 before it connects to the target. A
+batch file is run in three ways:
+
+\begin{itemize}
+	\item with the \cmd{--batch <file>} switch, which runs the file at
+	      start-up and then leaves the prompt open;
+	\item with the \cmd{batch} verb, which runs a file from the console;
+	\item by pasting the file content at the prompt.
+\end{itemize}
+
+The \cmd{batch} verb is:
+
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+batch [-echo] [-prefix string] filename
+\end{lstlisting}
+
+The options are \cmd{-echo}, which echoes every executed line, and
+\cmd{-prefix <string>}, which prints a string in front of each echoed line.
+The prefix has no effect without \cmd{-echo}. Since the console splits the
+line into tokens, a prefix containing spaces must be quoted like any other
+quoted token. A batch file may call the \cmd{batch} verb in turn, so a
+session can be split into a master file and per-board files. An \cmd{exit} or
+\cmd{quit} in a file run by the \cmd{batch} verb stops that batch file and
+returns to the prompt; an \cmd{exit} or \cmd{quit} in a start-up batch file
+named by \cmd{--batch} ends the whole console.
+
+The \cmd{--execute <command>} switch runs a single command at start-up, after
+the target has been opened and the initial attach has completed, before the
+batch file named by \cmd{--batch} and before the console prompt; it is
+convenient for a one-off preparation that has to happen before the file runs.
+
+\section{Diagnostic Conventions}
+
+The commands share a small set of conventions, which make the output of a
+failed command recognisable:
+
+\begin{description}[style=nextline]
+	\item[Argument errors] a command with the wrong number of parameters
+		prints a one-line message such as \cmd{wrong \# args: should be
+		"mem  ?options? addr ?len? ?cpu\#?"} and does no work.
+	\item[Missing device] a command for a \gls{GRLIB} core that is not
+		present on the connected target prints \cmd{Device not found!} and
+		does no work. On the \gls{GR712RC}, the GR716 and the \gls{GR740}
+		this is the whole behaviour of a number of core commands, because
+		the core is not instantiated on those boards.
+	\item[Unknown verb] an unrecognised command prints \cmd{Command '...' not
+		recognized. Type 'help' to get a list of commands.} and the
+		console keeps running.
+\end{description}
+
+\section{Troubleshooting}
+
+The following indications cover the failures most often seen while bringing
+up a debug link:
+
+\begin{description}[style=nextline]
+	\item[Empty \cmd{--jtag-list} result]
+		The selected FTDI backend found no cable. Check that the bridge
+		is attached and powered and that the host permissions allow its
+		\gls{USB} device; when the D2XX backend was built in, compare
+		\cmd{--ftdi libftdi} with \cmd{--ftdi d2xx}.
+	\item[JTAG open or scan failure]
+		The messages \cmd{No devices found on the JTAG chain.},
+		\cmd{More than one device found on the JTAG chain.}, \cmd{IR
+		length is ... but uviemon requires 6 bits.} and the data-register
+		length errors report a chain or device that does not match the
+		single-target JTAG debug link. Check the target power, the
+		selected cable and that the scan chain has one device.
+	\item[EDCL requests fail]
+		The Ethernet backend prints \cmd{Connecting to EDCL target ...}
+		and \cmd{Connected.} when the socket path is ready; a missing
+		reply is attempted up to three times, each bounded by a 2 s
+		receive timeout. Check that the
+		\cmd{--eth} address is the target's address, that the
+		\gls{GRETH} clock gate is open with \cmd{grcg}, that the core is
+		configured with \cmd{edcl}, and that \cmd{--eth-bufsize} matches
+		the buffer size reported by \cmd{edcl}.
+	\item[RMAP requests fail]
+		\cmd{Could not resolve RMAP host ...} and \cmd{Could not connect
+		to RMAP host ...} report an unavailable host or TCP endpoint;
+		a missing reply is bounded by the 10 s receive timeout. Check
+		the \cmd{--rmap HOST[:PORT]} endpoint, that the
+		\cmd{spw\_bridge} daemon is listening on that port, and the
+		\gls{SpaceWire} link of the \gls{GRESB} endpoint.
+\end{description}

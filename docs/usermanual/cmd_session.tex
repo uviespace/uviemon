@@ -1,0 +1,185 @@
+\clearpage
+
+\section{Console and Session Commands}\label{sec:cmd-session}
+
+\begin{cmdref}{help}
+\cmdsyn{help [command]}
+\item[Purpose] Print the command list, or the detailed help of one command.
+\item[Description] Without a parameter, \cmd{help} prints a list of the
+	available commands with a one-line description of each. With a command
+	name, it prints the detailed help entry of that command. An unknown name
+	is answered with \cmd{No detailed help for '<name>'.}
+\item[Example] \cmd{uviemon> help} lists the commands; \cmd{uviemon> help mem}
+	prints the entry of \cmd{mem}.
+\end{cmdref}
+
+\begin{cmdref}{echo}
+\cmdsyn{echo [args...]}
+\item[Purpose] Print the arguments on the console.
+\item[Description] Prints every argument separated by single spaces. It is used
+	in batch files to mark a stage of the session in the log.
+\item[Example] \cmd{uviemon> echo loading image} prints \cmd{loading image}.
+\end{cmdref}
+
+\begin{cmdref}{batch}
+\cmdsyn{batch [-echo] [-prefix string] filename}
+\item[Purpose] Run the commands of a batch file.
+\item[Description] Runs the lines of \cmd{filename} through the console
+	command stream. Every line is read with the same grammar as the prompt: a
+	semicolon separates commands on a line and a hash mark that starts a word
+	comments the rest of the line. A batch file may call \cmd{batch} again.
+	An \cmd{exit} or \cmd{quit} in the file stops the file and returns to the
+	prompt; in a start-up batch file named by \cmd{--batch} it stops the whole
+	console.
+\item[Options]
+	\begin{itemize}
+		\item \cmd{-echo} echoes every command of the file as it is
+			executed.
+		\item \cmd{-prefix string} prints \cmd{string} in front of every
+			echoed command. The string is one console token; enclose it
+			in single or double quotes when it contains spaces. It has
+			no effect unless \cmd{-echo} is also given.
+	\end{itemize}
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> batch -echo -prefix test: reset.batch
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{exit}
+\cmdsyn{exit}
+\item[Purpose] Leave the console and end the application.
+\item[Description] Stops the running command sequence. In a file run by the
+	\cmd{batch} verb it stops that file and returns to the prompt; in a
+	start-up batch file named by \cmd{--batch} it ends the whole console. The
+	command is recognised before the verb table is consulted, so it is always
+	available. The console ends the line at the command token, so an argument
+	that follows \cmd{exit} is ignored and the application ends with the
+	process exit code 0. After a failed \cmd{lua} script or extension import
+	the process exit code is 1 instead.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> exit
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{quit}
+\cmdsyn{quit}
+\item[Purpose] Leave the console and end the application.
+\item[Description] The same command as \cmd{exit} under another name, with the
+	same argument handling: an argument that follows the command is ignored.
+\end{cmdref}
+
+\begin{cmdref}{shell}
+\cmdsyn{shell command [args...]}
+\item[Purpose] Run a command in the host system shell.
+\item[Description] When \cmd{shell} is the first command on a line, the rest
+	of the line is passed unchanged to the host system shell, so quoting,
+	pipes, redirections and separators follow the host shell. When \cmd{shell}
+	follows a semicolon, the line has already been split into console tokens
+	and the tokens are rejoined with single spaces before they reach the
+	shell, so quoting and separators are not preserved. The console does not
+	interpret the command and does not print its exit status.
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> shell uname -s
+Linux
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{nolog}
+\cmdsyn{nolog command [args...]}
+\item[Purpose] Run a console command with logging disabled.
+\item[Description] Joins its arguments into a console command line and runs it
+	through the same parser as input typed at the prompt. The monitor has no
+	log file, so the command output is printed exactly as it is without
+	\cmd{nolog}.
+\item[Example]
+\Needspace*{4\baselineskip}
+\begin{lstlisting}
+uviemon> nolog mem 0x40000000
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{usrsh}
+\cmdsyn{usrsh}
+\cmdsyn{usrsh list}
+\item[Purpose] List the user shells of the console.
+\item[Description] Prints \cmd{No user shells available}. The monitor creates
+	no user shells, so the listing is always empty. The \cmd{list} subcommand
+	is accepted; any other subcommand is answered with \cmd{User shells not
+	supported}, and more than one parameter is refused.
+\item[Example]
+\Needspace*{5\baselineskip}
+\begin{lstlisting}
+uviemon> usrsh
+  No user shells available
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{lua}
+\cmdsyn{lua <script.lua> [args...]}
+\cmdsyn{lua - [args...]}
+\cmdsyn{lua -e <chunk>}
+\item[Purpose] Run a Lua script or an inline chunk.
+\item[Description] Runs the named script file with its arguments, or the chunk
+	that follows \cmd{-e}. For the file form, \cmd{arg[0]} is the script
+	path and \cmd{arg[1]} to \cmd{arg[n]} are the arguments. The script name
+	\cmd{-} reads the script from standard input, which is available in an
+	\cmd{--execute} string and in a start-up \cmd{--batch} file before the
+	interactive console takes over that stream; it is refused at the prompt
+	and in a batch file run with the \cmd{batch} verb. For the stdin form
+	\cmd{arg[0]} is \cmd{-}. Every invocation creates a fresh interpreter, so
+	no state is carried from one script to the next. A script error prints \cmd{lua:
+	<source>:<line>: <message>} and leaves the console running; when the
+	console ends, a failed script or extension import makes the process exit
+	status 1. The base,
+	table, string, math, utf8 and coroutine libraries are available; the
+	file, operating-system, package and debug libraries and the
+	\cmd{dofile} and \cmd{loadfile} calls are not. The global \cmd{uv} table
+	reaches the target and the console command stream. The command is
+	present only in a build made with Lua support; a build without it has no
+	\cmd{lua} command and no \cmd{lua} help page.
+	\nameref{cha:scripting} describes the API.
+\item[Example]
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> lua -e "print(uv.target.cpu_type())"
+GR712RC
+uviemon> lua script.lua 0x40000000
+\end{lstlisting}
+\end{cmdref}
+
+\begin{cmdref}{import}
+\cmdsyn{import lua <directory>}
+\item[Purpose] Load Lua extension scripts from a directory.
+\item[Description] Loads each regular file ending in \cmd{.lua} from the
+	directory in sorted order into the persistent extension interpreter.
+	The scripts register console commands through
+	\cmd{uv.register\_command(name, handler)}. The handler receives the
+	command name and a one-based table of the parameter strings. Built-in
+	command names cannot be replaced and duplicate names are rejected; the
+	command prints the number of newly registered commands. A missing or
+	unreadable directory is reported as a \cmd{lua:} message, marks the
+	process failure status and ends the import. A script error is reported as
+	a \cmd{lua:} message, marks the process failure status and loading
+	continues with the remaining files. The \cmd{lua} command keeps its
+	fresh interpreter and does not share the extension state. The command is
+	present only in a build made with Lua support.
+\item[Example]
+\Needspace*{11\baselineskip}
+\begin{lstlisting}
+uviemon> import lua src/extensions
+Imported 1 Lua command from src/extensions
+uviemon> iwf_flash configure
+mem_ctrl 0x20000200
+flash_cmd 0x20001100
+flash_addr 0x20001200
+flash_status 0x20001300
+flash_data 0x01fffff0
+\end{lstlisting}
+\end{cmdref}
+

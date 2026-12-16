@@ -1,0 +1,255 @@
+\usepackage[nopostdot, numberedsection, style=super, section, toc, acronyms, nogroupskip]{glossaries}
+\usepackage{xparse}
+
+\setlength{\glsdescwidth}{0.8\textwidth}
+\renewcommand{\glsnamefont}[1]{\textbf{#1}}
+
+% label, acronym, name, description
+\DeclareDocumentCommand{\newdualentry}{ m m m m } {
+	\newglossaryentry{gls-#1}{
+	name={#3 (\glstext{#1})},
+	description={#4}, nonumberlist
+	}
+	\newglossaryentry{#1}{
+		type=\acronymtype,
+		name={#2},
+		first={#3 (#2)},
+		firstplural={#3s (#2s)},
+		description=\glslink{gls-#1}{#3},
+		nonumberlist
+	}%
+}
+%%% \gls{ABBREV} to point at Acronym/Abbreviation index
+%%% \gls{gls-ABBREV} to point to glossary
+
+\makeglossaries
+
+\newdualentry{AHB}%
+  {AHB}%
+  {Advanced High-performance Bus}%
+  {The Advanced High-performance Bus is the high-bandwidth part of the
+   \gls{AMBA} on-chip interconnect of \gls{LEON} systems.}%
+
+\newdualentry{AHBTRACE}%
+  {AHBTRACE}%
+  {AHB Trace Buffer}%
+  {The AHB Trace Buffer is a \gls{GRLIB} core that records the \gls{AHB}
+   transfers of a system. The \texttt{at} command reads the buffer of an
+   AHBTRACE core when one is instantiated.}%
+
+\newdualentry{AMBA}%
+  {AMBA}%
+  {Advanced Microcontroller Bus Architecture}%
+  {The Advanced Microcontroller Bus Architecture is the on-chip interconnect
+   standard used by the supported \gls{GR712RC}, \gls{GR716} and
+   \gls{GR740} systems. It defines the
+   \gls{AHB}, the \gls{APB} and the plug and play information that the
+   \texttt{ambapp} command reads.}%
+
+\newdualentry{APB}%
+  {APB}%
+  {Advanced Peripheral Bus}%
+  {The Advanced Peripheral Bus is the low-bandwidth part of the \gls{AMBA}
+   on-chip interconnect, used for peripheral registers.}%
+
+\newdualentry{CPU}%
+  {CPU}%
+  {Central Processing Unit}%
+  {The Central Processing Unit is the processor core. A \gls{GR712RC} carries
+   two, a \gls{GR716} one and a \gls{GR740} four \gls{LEON}
+   \glspl{CPU}.}%
+
+\newdualentry{DSU}%
+  {DSU}%
+  {Debug Support Unit}%
+  {The Debug Support Unit is the on-chip facility that gives a debug host
+   read and write access to the processor registers and to the \gls{AHB} and
+   \gls{APB} buses while the processors are stopped.}%
+
+\newdualentry{EDAC}%
+  {EDAC}%
+  {Error Detection and Correction}%
+  {Error Detection and Correction protects a memory or a data path against
+   bit errors. A \gls{GR712RC} memory controller offers a standard mode with
+   a single-error correction and a checking-only mode, the latter reporting a
+   single-bit error as an uncorrectable error.}%
+
+\newdualentry{EDCL}%
+  {EDCL}%
+  {Ethernet Debug Communication Link}%
+  {The Ethernet Debug Communication Link is a \gls{UDP} protocol implemented
+   by a \gls{GRETH} core that carries debug read and write transactions over
+   an Ethernet link.}%
+
+\newdualentry{ELF}%
+  {ELF}%
+  {Executable and Linkable Format}%
+  {The Executable and Linkable Format is the object file format used by the
+   GNU toolchain. The \texttt{load} command decodes \gls{ELF} files by
+   default and treats a file as raw binary when requested, \texttt{bload}
+   forces the raw-binary interpretation, and \texttt{verify} compares
+   \gls{ELF} files section-wise.}%
+
+\newdualentry{FTDI}%
+  {FTDI}%
+  {Future Technology Devices International}%
+  {Future Technology Devices International is the vendor of the FT2232H
+   \gls{USB} bridge chip that the JTAG debug link uses as its cable.}%
+
+\newglossaryentry{GR712RC}{
+	name={GR712RC},
+	description={The GR712RC is a dual-core LEON3FT \gls{SPARC} V8 processor
+	with an on-chip \gls{DSU} and an \gls{AMBA} on-chip interconnect. Its JTAG
+	identification code is \texttt{0x00712649} and its SDRAM window is based
+	at \texttt{0x60000000}.}, nonumberlist
+}
+
+\newglossaryentry{GR740}{
+	name={GR740},
+	description={The GR-CPCI-GR740 is a quad-core LEON4FT \gls{SPARC} V8
+	processor with an on-chip \gls{DSU}, eight \gls{SpaceWire} router ports
+	and an integrated Ethernet interface.}, nonumberlist
+}
+
+\newglossaryentry{GR716}{
+	name={GR716},
+	description={The GR716 is a LEON3FT \gls{SPARC} V8 processor recognised as
+	the third CPU type of the monitor through a LEON3FT core of version 3 or
+	a LEON3DSU core of version 2 in the plug and play report; the monitor
+	reports one processor core.}, nonumberlist
+}
+
+\newglossaryentry{GR716B}{
+	name={GR716B},
+	description={The GR716B belongs to the GR716 family, which the monitor
+	recognises as its third CPU type through a LEON3FT core of version 3 or a
+	LEON3DSU core of version 2 in the plug and play report.}, nonumberlist
+}
+
+\newdualentry{GRCG}%
+  {GRCG}%
+  {GR Clock Gating Unit}%
+  {The GR Clock Gating Unit is a \gls{GRLIB} core that can individually gate
+   the clock of the \gls{AMBA} cores of a system.}%
+
+\newdualentry{GRETH}%
+  {GRETH}%
+  {GR Ethernet MAC}%
+  {The GR Ethernet MAC is a \gls{GRLIB} core that implements a 10/100 or
+   1000 Mbit Ethernet interface and, unless it is disabled, its \gls{EDCL}
+   debug transport.}%
+
+\newdualentry{GRESB}%
+  {GRESB}%
+  {GR SpaceWire to PCI/AMBA Bridge}%
+  {The GR SpaceWire to PCI/AMBA Bridge is a \gls{GRLIB} device that exposes
+   an \gls{RMAP} target over a \gls{SpaceWire} link, allowing a debug host to
+   reach target memory through the link.}%
+
+\newdualentry{GRLIB}%
+  {GRLIB}%
+  {Gaisler IP Library}%
+  {The Gaisler IP Library is the collection of \gls{AMBA} cores, among them
+   the \gls{LEON} processors, the \gls{GRETH} Ethernet MAC, memory
+   controllers and the \gls{DSU}, from which \gls{GR712RC}, \gls{GR716} and
+   \gls{GR740} systems are assembled.}%
+
+\newdualentry{IRQAMP}%
+  {IRQAMP}%
+  {Multiprocessor Interrupt Controller with extended ASMP support}%
+  {The Multiprocessor Interrupt Controller with extended ASMP support is the
+   interrupt controller variant reported as IRQAMP. It implements a two-level
+   interrupt controller for 15 interrupts and adds extended support for
+   asymmetric multiprocessing. The \texttt{irq} command recognises the
+   IRQAMP and the \gls{IRQMP} controllers.}%
+
+\newdualentry{IRQMP}%
+  {IRQMP}%
+  {Multiprocessor Interrupt Controller}%
+  {The Multiprocessor Interrupt Controller is the shared two-level interrupt
+   controller for 15 interrupts of a LEON system. The \texttt{irq} command
+   recognises the IRQMP and the \gls{IRQAMP} controllers.}%
+
+\newdualentry{JTAG}%
+  {JTAG}%
+  {Joint Test Action Group}%
+  {The Joint Test Action Group interface, standardised as IEEE 1149.1, is the
+   boundary-scan test and debug port through which the JTAG debug link reaches
+   the \gls{DSU}.}%
+
+\newglossaryentry{LEON}{
+	name={LEON},
+	description={LEON is the family of \gls{SPARC} V8 (LEON2/LEON3) and SPARC
+	V8 (LEON4) processor cores designed by Gaisler. \gls{GR712RC} uses dual
+	LEON3FT, \gls{GR716} a LEON3FT core and \gls{GR740} quad LEON4 cores.},
+	nonumberlist
+}
+
+\newdualentry{MMU}%
+  {MMU}%
+  {Memory Management Unit}%
+  {The Memory Management Unit translates virtual addresses to physical
+   addresses. The \texttt{mmu} command reads and sets the registers of the
+   SPARC reference memory-management unit (\gls{SRMMU}) of a core.}%
+
+\newdualentry{MPPB}%
+  {MPPB}%
+  {Multi-Processor Plug and Play Bus}%
+  {The Multi-Processor Plug and Play Bus is the bus over which the
+   \gls{DSU} reads the \gls{AMBA} plug and play information of the
+   processors.}%
+
+\newdualentry{RAM}%
+  {RAM}%
+  {Random Access Memory}%
+  {Random Access Memory is the volatile read-write memory of the system. A
+   raw binary image loaded without an address is placed at the fixed SDRAM
+   start address \texttt{0x40000000}.}%
+
+\newdualentry{RMAP}%
+  {RMAP}%
+  {Remote Memory Access Protocol}%
+  {The Remote Memory Access Protocol is the \gls{SpaceWire} standard
+   protocol for read and write transactions to a remote node. The
+   \texttt{--rmap} debug link speaks it through a \gls{GRESB} endpoint.}%
+
+\newdualentry{SoC}%
+  {SoC}%
+  {System on Chip}%
+  {A System on Chip integrates a processor, its memory controllers and its
+   peripherals on a single die.}%
+
+\newglossaryentry{SpaceWire}{
+	name={SpaceWire},
+	description={SpaceWire is the serial high-speed link standard defined by
+	ECSS-E-ST-50-12C \cite{ECSS5012C}. The \gls{RMAP} debug link is carried
+	over a SpaceWire link.}, nonumberlist
+}
+
+\newdualentry{SPARC}%
+  {SPARC}%
+  {Scalable Processor Architecture}%
+  {Scalable Processor Architecture is the instruction set architecture of
+   the \gls{LEON} processors \cite{SPARCv8}. The \gls{GR712RC} and
+   \gls{GR716} use SPARC V8 LEON3FT cores, while the \gls{GR740} uses a
+   SPARC V8 LEON4FT core.}%
+
+\newdualentry{SRMMU}%
+  {SRMMU}%
+  {SPARC Reference Memory Management Unit}%
+  {The SPARC Reference Memory Management Unit is the paged memory management
+   unit of LEON3/LEON4 systems that implement the reference MMU.}%
+
+
+
+\newdualentry{UDP}%
+  {UDP}%
+  {User Datagram Protocol}%
+  {The User Datagram Protocol is the connectionless transport protocol over
+   which the \gls{EDCL} debug link carries its read and write transactions.}%
+
+\newdualentry{USB}%
+  {USB}%
+  {Universal Serial Bus}%
+  {The Universal Serial Bus is the host interface of the FT2232H bridge that
+   carries the JTAG debug link.}%
