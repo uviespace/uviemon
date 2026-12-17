@@ -1,24 +1,24 @@
 # uviemon
 
-Low-level debug monitor for LEON/SPARC processors. It reaches the on-chip
+uviemon is a low-level debug monitor for LEON/SPARC processors. It reaches the on-chip
 Debug Support Unit (DSU) over JTAG through an FT2232H USB bridge, over a
 SpaceWire link using RMAP through a GRESB endpoint, or over Ethernet using
 the EDCL link of a GRETH core.
 
-Supported processor families:
+Target support:
 
-- GR712RC
-- GR740
-- GR716 and GR716B
+- GR712RC and GR740: target-validated
+- GR716 and GR716B: implemented from their documentation only; not target-validated
 
 ## Debug links
 
 - **JTAG**: direct boundary-scan access through an FT2232H bridge, using
   libftdi1 by default. An optional D2XX backend can be built when the vendor
   driver is installed locally.
-- **RMAP**: talks to a GRESB-capable endpoint, by default the `spw_bridge`
-  daemon on `localhost:1234`, or a hardware GRESB device on the target's
-  SpaceWire link.
+- **RMAP**: talks to a GRESB-capable endpoint, by default the
+  [spw_bridge](https://github.com/uviespace/spw_bridge/) daemon on
+  `localhost:1234`, or a hardware GRESB device on the target's SpaceWire
+  link.
 - **Ethernet (EDCL)**: talks EDCL over UDP to a GRETH/GRETH_GBIT core,
   with default target address `192.168.0.51` and a 1 kB EDCL buffer. The
   Ethernet backend is pending hardware verification: an Ethernet link to an
@@ -86,7 +86,7 @@ readline, libftdi1 and libusb-1.0 development packages.
 
 ## Building
 
-The monitor is built with GNU make:
+uviemon is built with GNU make:
 
 ```bash
 make
@@ -150,8 +150,8 @@ If `/tmp/.uviemon_timelock_NNN` exists when uviemon starts, the session ends
 after the number of seconds given by the suffix. The suffix is one or more
 decimal digits, so `/tmp/.uviemon_timelock_60` and
 `/tmp/.uviemon_timelock_3600` are both valid. When the limit expires, a
-running target is stopped as if the operator had pressed Ctrl+C, and the
-monitor then leaves the console and closes the link normally; the target is
+running target is stopped as if the operator had pressed Ctrl+C, and
+uviemon then leaves the console and closes the link normally; the target is
 not reset. This is intended for lecture and laboratory sessions where a target
 program may keep the console busy and no interactive shell is available.
 Remove the file to disable the limit.
