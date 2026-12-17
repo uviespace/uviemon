@@ -57,5 +57,9 @@ uint32_t rmap_ioread32(uint32_t addr);
 void rmap_iowrite32(uint32_t addr, uint32_t data);
 void rmap_ioread32_inc(uint32_t start_addr, uint32_t *data, uint16_t size);
 void rmap_iowrite32_inc(uint32_t start_addr, uint32_t *data, uint16_t size);
+jtag_status rmap_ioread32_status(uint32_t addr, uint32_t *data);
+jtag_status rmap_iowrite32_status(uint32_t addr, uint32_t data);
+jtag_status rmap_ioread32_inc_status(uint32_t start_addr, uint32_t *data, uint16_t size);
+jtag_status rmap_iowrite32_inc_status(uint32_t start_addr, uint32_t *data, uint16_t size);
 
 #endif /* RMAP_BACKEND_H */

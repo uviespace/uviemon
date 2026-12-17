@@ -119,6 +119,54 @@ uviemon> detach
 \end{lstlisting}
 \end{cmdref}
 
+\begin{cmdref}{gdb}
+\cmdsyn{gdb ?port?}
+\cmdsyn{gdb status}
+\cmdsyn{gdb stop}
+\cmdsyn{gdb reset}
+\cmdsyn{gdb postload}
+\item[Purpose] Start, inspect or stop the native GDB remote server.
+\item[Description] Starts a GDB Remote Serial Protocol server listening on
+	the given TCP port, or on port 2222 when no port is given. When no
+	explicit port is supplied, the \cmd{UVIEMON\_GDB\_PORT} environment
+	variable overrides the default. Valid ports are 1024 through 65535.
+	One client is served at a time. The server is polled cooperatively
+	from the console event loop, so while a GDB client owns or runs the
+	target, console run-control and state-changing commands must not be
+	used; the two masters share one debug link and one target state.
+	The server provides the 72-register SPARC target description, register
+	and memory packets, continue and single-step with Ctrl-C interruption,
+	software breakpoints using the SPARC trap 1 instruction
+	(\cmd{ta 1}), synthetic per-CPU threads, and monitor commands through
+	GDB's \cmd{monitor} request. Hardware breakpoint and watchpoint
+	packets (\cmd{Z1}--\cmd{Z4}) are rejected as unsupported. The
+	\cmd{status} subcommand prints whether the service is stopped,
+	waiting for a client or connected, together with the port; \cmd{stop}
+	closes the listener and connection and restores all software
+	breakpoints; \cmd{reset} restores the breakpoints, resets the
+	processors, selects processor 0 and preserves its PC and NPC;
+	\cmd{postload} flushes the caches and preserves the program counters
+	after GDB uploads code. After a GDB upload with caches enabled, run
+	\cmd{gdb postload} from the console (or \cmd{monitor cctrl flush})
+	before executing the uploaded code.
+	Monitor commands execute through the native console parser with their
+	output captured into GDB \cmd{O} packets; reentrant \cmd{gdb},
+	\cmd{exit} and \cmd{quit} commands are rejected.
+\item[Example]
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon> gdb 2222
+  Started GDB service on port 2222.
+uviemon> gdb status
+  GDB Service is waiting for incoming connection
+  Port: 2222
+uviemon> gdb reset
+uviemon> gdb postload
+uviemon> gdb stop
+  GDB server stopped successfully.
+\end{lstlisting}
+\end{cmdref}
+
 \begin{cmdref}{cpu}
 \cmdsyn{cpu}
 \cmdsyn{cpu enable|disable [cpuid]}

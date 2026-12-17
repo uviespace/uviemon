@@ -24,8 +24,11 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include <ahbuart_backend.h>
 #include <cli.h>
 #include <eth_backend.h>
+#include <gdb_server.h>
+#include <gdb_target.h>
 #include <jtag.h>
 #include <lua_script.h>
 #include <rmap_backend.h>
@@ -72,6 +75,14 @@ static void print_usage(const char *prog, struct uviemon_cfg *cfg)
 	printf("  --eth-bufsize <kB>        Force the EDCL total buffer size\n");
 	printf("                           (1, 2, 4, 8, 16, 32 or 64, default %u)\n",
 	       ETH_BACKEND_DEFAULT_BUFSIZE);
+	printf("  --ahbuart [<device>]      Use an AHBUART serial debug link\n");
+	printf("                           (default %s)\n", AHBUART_BACKEND_DEFAULT_DEVICE);
+	printf("  --baud <rate>             Set the AHBUART host baud rate (default %u)\n",
+	       AHBUART_BACKEND_DEFAULT_BAUD);
+	printf("  --uart-timeout <ms>       Set the AHBUART response timeout (default %u)\n",
+	       AHBUART_BACKEND_DEFAULT_TIMEOUT_MS);
+	printf("  --gdb [<port>]            Start the GDB remote server at start-up\n");
+	printf("                           (TCP, default %u)\n", GDB_SERVER_DEFAULT_PORT);
 	printf("  -ni, --no-init            Attach without target initialization\n");
 	printf("  -nb, --no-break-on-traps  Do not break on error traps (BZ)\n");
 	printf("  -edac, --edac             Enable EDAC in memory controllers that support it\n");
@@ -101,6 +112,7 @@ static void cfg_init(struct uviemon_cfg *cfg)
 	cfg->backend           = "ftdi";
 	cfg->use_rmap          = false;
 	cfg->use_eth           = false;
+	cfg->use_ahbuart       = false;
 	cfg->no_init           = false;
 	cfg->no_break_on_traps = false;
 	cfg->edac              = false;
@@ -110,6 +122,11 @@ static void cfg_init(struct uviemon_cfg *cfg)
 	cfg->rmap_host[0]      = '\0';
 	cfg->eth_bufsize       = ETH_BACKEND_DEFAULT_BUFSIZE;
 	cfg->eth_host[0]       = '\0';
+	cfg->ahbuart_baud      = AHBUART_BACKEND_DEFAULT_BAUD;
+	cfg->ahbuart_timeout   = AHBUART_BACKEND_DEFAULT_TIMEOUT_MS;
+	cfg->ahbuart_device[0] = '\0';
+	cfg->gdb_start         = false;
+	cfg->gdb_port          = -1;
 	cfg->show_device_list  = false;
 	cfg->show_info         = false;
 	cfg->show_help         = false;
@@ -347,6 +364,104 @@ static void opt_eth_bufsize(struct uviemon_cfg *cfg)
 }
 
 
+/* --ahbuart takes an optional serial device path and selects the AHBUART
+ * debug interface; a NULL argument keeps the default device
+ */
+
+static void opt_ahbuart(struct uviemon_cfg *cfg, const char *arg)
+{
+	cfg->use_ahbuart = true;
+
+	if (!arg)
+		return;
+
+	if (strlen(arg) >= sizeof(cfg->ahbuart_device)) {
+		fprintf(stderr, "AHBUART device path is too long: %s\n", arg);
+
+		exit(EXIT_FAILURE);
+	}
+
+	snprintf(cfg->ahbuart_device, sizeof(cfg->ahbuart_device), "%s", arg);
+}
+
+
+/* --baud selects the AHBUART host baud rate from the supported table */
+
+static void opt_baud(struct uviemon_cfg *cfg)
+{
+	unsigned long tmp;
+
+	char *endp;
+
+
+	errno = 0;
+	tmp = strtoul(optarg, &endp, 10);
+	if (errno != 0 || endp == optarg || (*endp) != '\0' || tmp > UINT32_MAX ||
+	    !ahbuart_backend_baud_supported((uint32_t)tmp)) {
+		fprintf(stderr, "Unsupported AHBUART baud rate: %s\n", optarg);
+
+		exit(EXIT_FAILURE);
+	}
+
+	cfg->ahbuart_baud = (uint32_t)tmp;
+}
+
+
+/* --gdb optionally selects the port of the GDB remote server started at
+ * start-up; without an argument the env/default resolution is used
+ */
+
+static void opt_gdb(struct uviemon_cfg *cfg, const char *arg)
+{
+	long port;
+
+	char *endp;
+
+
+	cfg->gdb_start = true;
+
+	if (!arg) {
+		cfg->gdb_port = -1;
+
+		return;
+	}
+
+	errno = 0;
+	port = strtol(arg, &endp, 10);
+	if (errno != 0 || endp == arg || (*endp) != '\0' ||
+	    !gdb_server_port_valid((int)port)) {
+		fprintf(stderr, "The GDB port must be between %u and %u: %s\n",
+			GDB_SERVER_MIN_PORT, GDB_SERVER_MAX_PORT, arg);
+
+		exit(EXIT_FAILURE);
+	}
+
+	cfg->gdb_port = (int)port;
+}
+
+
+/* --uart-timeout sets the per-word response timeout of the AHBUART link */
+
+static void opt_uart_timeout(struct uviemon_cfg *cfg)
+{
+	unsigned long tmp;
+
+	char *endp;
+
+
+	errno = 0;
+	tmp = strtoul(optarg, &endp, 10);
+	if (errno != 0 || endp == optarg || (*endp) != '\0' || tmp == 0 ||
+	    tmp > UINT32_MAX) {
+		fprintf(stderr, "Invalid AHBUART timeout: %s\n", optarg);
+
+		exit(EXIT_FAILURE);
+	}
+
+	cfg->ahbuart_timeout = (uint32_t)tmp;
+}
+
+
 /* -ni skips the destructive target initialization at attach: plug n'
  * play is read and the devices are detected, but the memory and register
  * state are left alone
@@ -409,8 +524,10 @@ static void parse_options(struct uviemon_cfg *cfg, int argc, char **argv)
 	int i;
 	int opt;
 
+	bool ahbuart_bare;
 	bool eth_bare;
 	bool ftdi_bare;
+	bool gdb_bare;
 	bool rmap_bare;
 	bool uart_bare;
 
@@ -430,6 +547,10 @@ static void parse_options(struct uviemon_cfg *cfg, int argc, char **argv)
 		OPT_RMAP,
 		OPT_ETH,
 		OPT_ETH_BUFSIZE,
+		OPT_AHBUART,
+		OPT_BAUD,
+		OPT_UART_TIMEOUT,
+		OPT_GDB,
 		OPT_NO_INIT,
 		OPT_NO_BREAK_ON_TRAPS,
 		OPT_EDAC,
@@ -454,6 +575,10 @@ static void parse_options(struct uviemon_cfg *cfg, int argc, char **argv)
 		{"rmap",              optional_argument, NULL, OPT_RMAP},
 		{"eth",               optional_argument, NULL, OPT_ETH},
 		{"eth-bufsize",       required_argument, NULL, OPT_ETH_BUFSIZE},
+		{"ahbuart",           optional_argument, NULL, OPT_AHBUART},
+		{"baud",              required_argument, NULL, OPT_BAUD},
+		{"uart-timeout",      required_argument, NULL, OPT_UART_TIMEOUT},
+		{"gdb",               optional_argument, NULL, OPT_GDB},
 
 		{"no-init",           no_argument,       NULL, OPT_NO_INIT},
 		{"no-break-on-traps", no_argument,       NULL, OPT_NO_BREAK_ON_TRAPS},
@@ -463,10 +588,12 @@ static void parse_options(struct uviemon_cfg *cfg, int argc, char **argv)
 	};
 
 
-	ftdi_bare = false;
-	rmap_bare = false;
-	eth_bare  = false;
-	uart_bare = false;
+	ahbuart_bare = false;
+	ftdi_bare    = false;
+	gdb_bare     = false;
+	rmap_bare    = false;
+	eth_bare     = false;
+	uart_bare    = false;
 
 	/* rewrite the short switches to their long forms before the getopt
 	 * scan, since uviemon takes long options only
@@ -535,6 +662,24 @@ static void parse_options(struct uviemon_cfg *cfg, int argc, char **argv)
 		case OPT_ETH_BUFSIZE:
 			opt_eth_bufsize(cfg);
 			break;
+		case OPT_AHBUART:
+			if (!optarg)
+				ahbuart_bare = true;
+
+			opt_ahbuart(cfg, optarg);
+			break;
+		case OPT_BAUD:
+			opt_baud(cfg);
+			break;
+		case OPT_UART_TIMEOUT:
+			opt_uart_timeout(cfg);
+			break;
+		case OPT_GDB:
+			if (!optarg)
+				gdb_bare = true;
+
+			opt_gdb(cfg, optarg);
+			break;
 		case OPT_NO_INIT:
 			opt_no_init(cfg);
 			break;
@@ -573,6 +718,18 @@ static void parse_options(struct uviemon_cfg *cfg, int argc, char **argv)
 	 */
 	if (eth_bare && optind < argc && argv[optind][0] != '-')
 		opt_eth(cfg, argv[optind++]);
+
+	/* a bare --ahbuart followed by a non-option argument takes it as the
+	 * serial device path, otherwise the default device is used
+	 */
+	if (ahbuart_bare && optind < argc && argv[optind][0] != '-')
+		opt_ahbuart(cfg, argv[optind++]);
+
+	/* a bare --gdb followed by a non-option argument takes it as the
+	 * port, otherwise the environment/default port is used
+	 */
+	if (gdb_bare && optind < argc && argv[optind][0] != '-')
+		opt_gdb(cfg, argv[optind++]);
 
 	/* a bare --uart followed by a non-option argument takes it as the
 	 * UART index, otherwise the first UART is selected
@@ -637,6 +794,8 @@ static int forward_event_hook(void)
 {
 	if (timelock_expired())
 		rl_done = 1;
+
+	gdb_service_poll();
 
 	if (forward_poll() == 0)
 		return 0;
@@ -737,8 +896,10 @@ void console(struct uviemon_cfg *cfg)
 		 * same way a batch file does
 		 */
 		parse_result = parse_input(raw_input);
-		if (parse_result != -1)
+		if (parse_result != -1) {
 			forward_poll();
+			gdb_service_poll();
+		}
 
 		free(raw_input);
 
@@ -782,6 +943,10 @@ int main(int argc, char *argv[])
 	} else if (cfg.use_eth) {
 		eth_backend_configure(cfg.eth_host, cfg.eth_bufsize);
 		debug_interface_set(&eth_debug_interface);
+	} else if (cfg.use_ahbuart) {
+		ahbuart_backend_configure(cfg.ahbuart_device, cfg.ahbuart_baud,
+					  cfg.ahbuart_timeout);
+		debug_interface_set(&ahbuart_debug_interface);
 	} else {
 		backend_set(backend_by_name(cfg.backend));
 		debug_interface_set(&jtag_debug_interface);
@@ -807,10 +972,10 @@ int main(int argc, char *argv[])
 	if (autostart_open(&cfg) == -1)
 		return 1;
 
-	/* the RMAP and Ethernet backends have no cable index; the JTAG
-	 * device count check only applies to the FTDI transports
+	/* the RMAP, Ethernet and AHBUART backends have no cable index; the
+	 * JTAG device count check only applies to the FTDI transports
 	 */
-	if (!cfg.use_rmap && !cfg.use_eth) {
+	if (!cfg.use_rmap && !cfg.use_eth && !cfg.use_ahbuart) {
 		count = backend_get()->devices_count();
 		if (cfg.device_index < 0 || cfg.device_index >= (long)count) {
 			if (count == 0) {
@@ -831,12 +996,12 @@ int main(int argc, char *argv[])
 	/* the MPSSE clock divisor is taken while the cable is configured,
 	 * so it has to be set before the device is opened
 	 */
-	if (!cfg.use_rmap && !cfg.use_eth)
+	if (!cfg.use_rmap && !cfg.use_eth && !cfg.use_ahbuart)
 		jtag_set_clock_divisor(cfg.clk_divisor);
 
 	timelock_install();
 
-	if (cfg.use_rmap || cfg.use_eth)
+	if (cfg.use_rmap || cfg.use_eth || cfg.use_ahbuart)
 		status = target_open(0);
 	else
 		status = target_open((uint32_t)cfg.device_index);
@@ -851,6 +1016,24 @@ int main(int argc, char *argv[])
 		fprintf(stderr, "UART %u not found. Aborting...\n", cfg.uart_index);
 
 		return 1;
+	}
+
+	if (cfg.gdb_start) {
+		char error_text[256];
+		int ret;
+
+
+		ret = gdb_service_start(cfg.gdb_port);
+		if (ret != GDB_SERVER_OK) {
+			fprintf(stderr, "Could not start GDB server: %s\n",
+				gdb_service_error_text(ret, error_text, sizeof(error_text)));
+			gdb_service_shutdown();
+			target_close();
+
+			return 1;
+		}
+
+		printf("  Started GDB service on port %d.\n", gdb_service_get_port());
 	}
 
 	printf("Ready.\n\n");
@@ -868,6 +1051,8 @@ int main(int argc, char *argv[])
 	if (lua_script_failed())
 		exit_status = 1;
 #endif
+
+	gdb_service_shutdown();
 
 	target_close();
 

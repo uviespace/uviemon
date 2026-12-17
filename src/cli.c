@@ -128,6 +128,7 @@ static const struct command commands[] = {
 	{"disassemble",	&cli_disassemble},
 	{"forward",	&cli_forward},
 	{"echo",	&cli_echo},
+	{"gdb",		&cli_gdb},
 #ifdef UVIEMON_LUA
 	{"import",	&cli_import},
 	{"lua",		&cli_lua},

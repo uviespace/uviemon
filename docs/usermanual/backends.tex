@@ -3,13 +3,13 @@
 \section{The Debug Interface Layer}
 
 Every console command reaches the target through a backend, a software driver
-of one of the three debug links. The backend presents the target as a bus that
+of one of the four debug links. The backend presents the target as a bus that
 the commands read and write: the memory commands, the register commands and
 every \gls{GRLIB} core command are written against that bus and are therefore
 independent of the physical link. The link is chosen once, at start-up, with a
 command line switch, and it is fixed for the rest of the session.
 
-The three links are:
+The four links are:
 
 \begin{description}[style=nextline]
 	\item[JTAG] the direct boundary-scan link through an FT2232H \gls{USB}
@@ -18,6 +18,8 @@ The three links are:
 		opens the JTAG link. A bare \cmd{uviemon} invocation with no
 		switches at all prints \cmd{No command specified.} and exits with
 		status 1.
+	\item[AHBUART] the serial debug link to a GRLIB AHBUART core over a raw
+		8N1 tty.
 	\item[\gls{RMAP}] the register access protocol of the \gls{SpaceWire}
 		standard, carried between the host and a \gls{GRESB} endpoint over a
 		\gls{SpaceWire} link.
@@ -25,14 +27,14 @@ The three links are:
 		carried over \gls{UDP}.
 \end{description}
 
-The interface of all three backends transfers 32-bit words. A narrower access
+The interface of all four backends transfers 32-bit words. A narrower access
 is split into a lane transfer by the command that issues it: the enclosing word
 is read, the requested lane is isolated, and the result is assembled in the
 host. A command therefore issues as many transfers as its width requires, and a
 32-bit transfer is the cheapest one on every link. A single JTAG transfer, a
-single \gls{RMAP} transaction and a single \gls{EDCL} datagram have different
-latencies, which the console reflects in how quickly a large memory command
-completes.
+single \gls{RMAP} transaction, a single \gls{EDCL} datagram and an AHBUART
+command frame have different latencies, which the console reflects in how
+quickly a large memory command completes.
 
 \section{JTAG over the FT2232H Bridge}
 
@@ -100,6 +102,48 @@ it measures the instruction register length, then sweeps the instruction
 opcodes and lists every opcode that answers with a non-zero data register
 length, together with that length in bits. The sweep is capped at eight
 instruction bits.
+
+\section{AHBUART Serial Debug Link}
+
+\subsection{Hardware and Protocol}
+
+An AHBUART core exposes the internal \gls{AHB} bus of the target over a
+serial debug link. The host opens the tty as raw 8N1 with no flow control,
+sends the autobaud pattern and a liveness probe, and then exchanges command
+frames containing a control byte, a big-endian 32-bit address and, for
+writes, big-endian 32-bit data words. A read command answers with the same
+number of big-endian words. The control byte has bit~7 set, bit~6 set for a
+write and bits~5:0 holding the word count minus one, so one command carries
+at most 64 words; the target increments the word address for each word. The
+link has no acknowledgment, frame checksum or write status.
+
+The connection sequence sends four \cmd{0x55} autobaud bytes, drains the
+input, and probes address \cmd{0xfffffff0} with two read attempts. A timed-out
+probe is retried after a serial break and a fresh \cmd{0x55} sequence for up
+to eleven probe phases using the configured per-word timeout. The tty is
+configured raw with no hardware or software flow control, and the original
+termios settings are restored when the link is closed.
+
+\subsection{Using the Link}
+
+\Needspace*{6\baselineskip}
+\begin{lstlisting}
+uviemon --ahbuart                    # /dev/ttyS0 at 115200 baud
+uviemon --ahbuart /dev/ttyUSB0 --baud 115200 --uart-timeout 500
+\end{lstlisting}
+
+The optional device argument names the host tty; without it the backend uses
+\cmd{/dev/ttyS0}. The supported baud rates are 300 through 4000000 as listed
+by the \cmd{--help} switch detail, with 115200 default, and
+\cmd{--uart-timeout} sets the per-word response timeout in milliseconds with
+1000 default. Select a lower rate such as 57600 or 38400 if the connection is
+unstable. This serial debug link is not the APBUART console
+forwarding selected by \cmd{-u}/\cmd{--uart}; both may be in use in the same
+session because the latter only forwards target UART data while the former
+is the debug transport itself.
+
+The \gls{GR712RC} and \gls{GR740} do not expose an \cmd{ahbuart0} core; the
+backend is intended for designs that instantiate a GRLIB AHBUART core.
 
 \section{RMAP over SpaceWire through GRESB}
 
@@ -258,6 +302,9 @@ the \gls{GRETH} core, and the host value should match it.
 	\item[Use JTAG] when the target has a JTAG header and a cable is at hand.
 		It is independent of the target's clock gating, so it also serves as
 		the recovery path when a link has to be re-initialised.
+	\item[Use AHBUART] when the target design exposes a GRLIB AHBUART core
+		and a serial cable is available; the debug link is independent of
+		the APBUART console forwarding.
 	\item[Use \gls{RMAP}] when the target is on a \gls{SpaceWire} link and the
 		JTAG header is not accessible, for example on a board inside an
 		assembly.

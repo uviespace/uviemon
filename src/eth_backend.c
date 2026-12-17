@@ -379,10 +379,34 @@ uint32_t eth_ioread32(uint32_t addr)
 	uint32_t word;
 
 
-	if (edcl_transact(0, addr, NULL, &word, 1) != 0)
+	if (eth_ioread32_status(addr, &word) != JTAG_STATUS_OK)
 		word = 0;
 
 	return word;
+}
+
+
+/**
+ * @brief read a single 32-bit word from the target
+ *  @param addr: the target address
+ *  @param data: the output word
+ *  @return JTAG_STATUS_OK on success
+ */
+
+jtag_status eth_ioread32_status(uint32_t addr, uint32_t *data)
+{
+	uint32_t word;
+
+
+	if (!data)
+		return JTAG_STATUS_INVALID_PARAMETER;
+
+	if (edcl_transact(0, addr, NULL, &word, 1) != 0)
+		return JTAG_STATUS_IO_ERROR;
+
+	(*data) = word;
+
+	return JTAG_STATUS_OK;
 }
 
 
@@ -394,7 +418,23 @@ uint32_t eth_ioread32(uint32_t addr)
 
 void eth_iowrite32(uint32_t addr, uint32_t data)
 {
-	edcl_transact(1, addr, &data, NULL, 1);
+	(void)eth_iowrite32_status(addr, data);
+}
+
+
+/**
+ * @brief write a single 32-bit word to the target
+ *  @param addr: the target address
+ *  @param data: the word to write
+ *  @return JTAG_STATUS_OK on success
+ */
+
+jtag_status eth_iowrite32_status(uint32_t addr, uint32_t data)
+{
+	if (edcl_transact(1, addr, &data, NULL, 1) != 0)
+		return JTAG_STATUS_IO_ERROR;
+
+	return JTAG_STATUS_OK;
 }
 
 
@@ -407,11 +447,28 @@ void eth_iowrite32(uint32_t addr, uint32_t data)
 
 void eth_ioread32_inc(uint32_t start_addr, uint32_t *data, uint16_t size)
 {
+	(void)eth_ioread32_inc_status(start_addr, data, size);
+}
+
+
+/**
+ * @brief read <size> consecutive 32-bit words from the target
+ *  @param start_addr: the target start address
+ *  @param data: the buffer to store the words read
+ *  @param size: the number of words to read
+ *  @return JTAG_STATUS_OK on success
+ */
+
+jtag_status eth_ioread32_inc_status(uint32_t start_addr, uint32_t *data, uint16_t size)
+{
 	uint16_t max;
 	uint16_t chunk;
 
 	uint32_t addr;
 
+
+	if (!data)
+		return JTAG_STATUS_INVALID_PARAMETER;
 
 	max = (uint16_t)(eth_max_data() / 4);
 
@@ -424,12 +481,14 @@ void eth_ioread32_inc(uint32_t start_addr, uint32_t *data, uint16_t size)
 			chunk = size;
 
 		if (edcl_transact(0, addr, NULL, data, chunk) != 0)
-			break;
+			return JTAG_STATUS_IO_ERROR;
 
 		addr += (uint32_t)chunk * 4;
 		data += chunk;
 		size -= chunk;
 	}
+
+	return JTAG_STATUS_OK;
 }
 
 
@@ -442,11 +501,28 @@ void eth_ioread32_inc(uint32_t start_addr, uint32_t *data, uint16_t size)
 
 void eth_iowrite32_inc(uint32_t start_addr, uint32_t *data, uint16_t size)
 {
+	(void)eth_iowrite32_inc_status(start_addr, data, size);
+}
+
+
+/**
+ * @brief write <size> consecutive 32-bit words to the target
+ *  @param start_addr: the target start address
+ *  @param data: the words to write
+ *  @param size: the number of words to write
+ *  @return JTAG_STATUS_OK on success
+ */
+
+jtag_status eth_iowrite32_inc_status(uint32_t start_addr, uint32_t *data, uint16_t size)
+{
 	uint16_t max;
 	uint16_t chunk;
 
 	uint32_t addr;
 
+
+	if (!data)
+		return JTAG_STATUS_INVALID_PARAMETER;
 
 	max = (uint16_t)(eth_max_data() / 4);
 
@@ -459,12 +535,14 @@ void eth_iowrite32_inc(uint32_t start_addr, uint32_t *data, uint16_t size)
 			chunk = size;
 
 		if (edcl_transact(1, addr, data, NULL, chunk) != 0)
-			break;
+			return JTAG_STATUS_IO_ERROR;
 
 		addr += (uint32_t)chunk * 4;
 		data += chunk;
 		size -= chunk;
 	}
+
+	return JTAG_STATUS_OK;
 }
 
 
@@ -476,4 +554,8 @@ struct debug_interface eth_debug_interface = {
 	eth_iowrite32,
 	eth_ioread32_inc,
 	eth_iowrite32_inc,
+	eth_ioread32_status,
+	eth_iowrite32_status,
+	eth_ioread32_inc_status,
+	eth_iowrite32_inc_status,
 };

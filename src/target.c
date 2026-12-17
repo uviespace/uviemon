@@ -26,6 +26,7 @@
 #include <cli.h>
 #include <debug_interface.h>
 #include <leon_dsu.h>
+#include <mmu_walk.h>
 #include <target.h>
 #include <timelock.h>
 #include <uviemon_io.h>
@@ -47,6 +48,7 @@ static uint32_t stack_pointer[TARGET_CPU_MAX];
 static bool stack_pointer_set[TARGET_CPU_MAX];
 static volatile sig_atomic_t run_interrupt;
 static bool run_was_interrupted;
+static bool target_running;
 static struct debug_interface *iface;
 
 static char loaded_object_path[512] = {0};
@@ -2169,6 +2171,8 @@ static uint8_t run_until_stopped(uint8_t cpu_id)
 	tbr_tt = dsu_get_reg_tbr(cpu_id) & bitmask;
 	/* shift the result back to the rightmost position */
 	tbr_tt >>= 4;
+	target_running = false;
+
 	if (tt == 0x80 && tbr_tt != 0x80)
 		return tbr_tt;
 
@@ -3211,6 +3215,7 @@ void target_reset_all(void)
 
 
 	core_count = target_get_cpu_count();
+	target_running = false;
 
 	/* a running core ignores the DSU register writes, so stop every
 	 * core that is not in debug mode before the register clears; the
@@ -3494,6 +3499,573 @@ uint8_t target_run(uint8_t cpu_id)
 uint8_t target_run_from(uint8_t cpu_id, uint32_t addr)
 {
 	return run_start(cpu_id, addr);
+}
+
+
+static uint32_t target_extract_trap(uint32_t cpu)
+{
+	uint32_t tt;
+	uint32_t tbr_tt;
+
+
+	tt = dsu_get_reg_trap(cpu) & 0xff0;
+	tt >>= 4;
+	tbr_tt = dsu_get_reg_tbr(cpu) & 0xff0;
+	tbr_tt >>= 4;
+
+	if (tt == 0x80 && tbr_tt != 0x80)
+		return tbr_tt;
+
+	return tt;
+}
+
+
+static void target_fill_stop_info(uint32_t cpu, struct target_stop_info *info)
+{
+	uint32_t tt;
+
+
+	tt = target_extract_trap(cpu);
+
+	memset(info, 0, sizeof((*info)));
+	info->cpu  = cpu;
+	info->tt   = (uint8_t)tt;
+	info->pc   = dsu_get_reg_pc(cpu);
+	info->npc  = dsu_get_reg_npc(cpu);
+	info->signal = target_signal_from_trap(tt);
+
+	if (tt == 0x81)
+		info->kind = TARGET_STOP_BREAKPOINT;
+	else if (tt == 0x0b)
+		info->kind = TARGET_STOP_WATCHPOINT;
+	else
+		info->kind = TARGET_STOP_TRAP;
+}
+
+
+/**
+ * @brief translate a SPARC trap type to a GDB signal number
+ *
+ * @param tt: the 8-bit DSU trap type
+ *
+ * @return the signal number reported to GDB
+ */
+
+uint8_t target_signal_from_trap(uint32_t tt)
+{
+	/* GDB wire signal numbers, not the host Linux <signal.h> values */
+#define TARGET_GDB_SIGNAL_HUP	1
+#define TARGET_GDB_SIGNAL_INT	2
+#define TARGET_GDB_SIGNAL_ILL	4
+#define TARGET_GDB_SIGNAL_TRAP	5
+#define TARGET_GDB_SIGNAL_EMT	7
+#define TARGET_GDB_SIGNAL_FPE	8
+#define TARGET_GDB_SIGNAL_BUS	10
+#define TARGET_GDB_SIGNAL_SEGV	11
+
+	if (tt >= 0x80)
+		return TARGET_GDB_SIGNAL_TRAP;
+
+	if (tt >= 0x11 && tt <= 0x1f)
+		return TARGET_GDB_SIGNAL_INT;
+
+	switch (tt) {
+	case 0x02:
+	case 0x03:
+		return TARGET_GDB_SIGNAL_ILL;
+	case 0x08:
+	case 0x2a:
+		return TARGET_GDB_SIGNAL_FPE;
+	case 0x04:
+	case 0x0a:
+	case 0x24:
+		return TARGET_GDB_SIGNAL_EMT;
+	case 0x07:
+		return TARGET_GDB_SIGNAL_BUS;
+	case 0x01:
+	case 0x09:
+	case 0x2b:
+		return TARGET_GDB_SIGNAL_SEGV;
+	case 0x0b:
+		return TARGET_GDB_SIGNAL_TRAP;
+	default:
+		return TARGET_GDB_SIGNAL_HUP;
+	}
+}
+
+
+/**
+ * @brief halt the selected processor for GDB attach if it is running
+ *
+ * @param cpu: the processor number
+ *
+ * @return JTAG_STATUS_OK when the processor is stopped in debug mode
+ */
+
+jtag_status target_attach_cpu(uint32_t cpu)
+{
+	if (cpu >= target_get_cpu_count())
+		return JTAG_STATUS_INVALID_PARAMETER;
+
+	if (dsu_get_cpu_state(cpu))
+		return JTAG_STATUS_IO_ERROR;
+
+	if (!dsu_get_cpu_in_debug_mode(cpu)) {
+		if (!dsu_force_debug_mode(cpu))
+			return JTAG_STATUS_IO_ERROR;
+	}
+
+	target_running = false;
+
+	return JTAG_STATUS_OK;
+}
+
+
+/**
+ * @brief detach from the selected processor, leaving it stopped
+ *
+ * @param cpu: the processor number
+ */
+
+void target_detach_cpu(uint32_t cpu)
+{
+	(void)cpu;
+}
+
+
+/**
+ * @brief resume a stopped processor from its current state without reset
+ *
+ * @param cpu: the processor number
+ *
+ * @return JTAG_STATUS_OK when the resume request was issued
+ */
+
+jtag_status target_continue(uint32_t cpu)
+{
+	if (cpu >= target_get_cpu_count())
+		return JTAG_STATUS_INVALID_PARAMETER;
+
+	if (dsu_get_cpu_state(cpu))
+		return JTAG_STATUS_IO_ERROR;
+
+	if (!dsu_get_cpu_in_debug_mode(cpu)) {
+		if (!dsu_force_debug_mode(cpu))
+			return JTAG_STATUS_IO_ERROR;
+	}
+
+	run_interrupt       = 0;
+	run_was_interrupted = false;
+
+	target_resume_prep(cpu);
+	target_resume_go(cpu);
+	target_running = true;
+
+	return JTAG_STATUS_OK;
+}
+
+
+/**
+ * @brief single-step a stopped processor for one instruction
+ *
+ * @param cpu: the processor number
+ *
+ * @return JTAG_STATUS_OK when the single-step request was issued
+ */
+
+jtag_status target_step(uint32_t cpu)
+{
+	uint32_t value;
+
+
+	if (cpu >= target_get_cpu_count() || cpu >= 16)
+		return JTAG_STATUS_INVALID_PARAMETER;
+
+	if (dsu_get_cpu_state(cpu))
+		return JTAG_STATUS_IO_ERROR;
+
+	if (!dsu_get_cpu_in_debug_mode(cpu)) {
+		if (!dsu_force_debug_mode(cpu))
+			return JTAG_STATUS_IO_ERROR;
+	}
+
+	run_interrupt       = 0;
+	run_was_interrupted = false;
+
+	target_resume_prep(cpu);
+
+	value = (0x0000ffffu & ~(1u << cpu)) | (1u << (16 + cpu));
+	iowrite32(soc_target_get(connected_cpu_type).dsu_ctrl + DSU_BREAK_STEP, value);
+	target_running = true;
+
+	return JTAG_STATUS_OK;
+}
+
+
+/**
+ * @brief poll the selected processor and forwarding devices for a GDB stop
+ *
+ * @param cpu: the processor number
+ * @param info: receives the stop state when the processor is stopped
+ *
+ * @return 1 when stopped, 0 while running, -1 on an error
+ */
+
+int target_poll_stop(uint32_t cpu, struct target_stop_info *info)
+{
+	int count;
+
+
+	if (!info || cpu >= target_get_cpu_count())
+		return -1;
+
+	if (target_running && (run_interrupt || timelock_expired())) {
+		bool was_interrupt;
+
+
+		was_interrupt = run_interrupt != 0;
+		run_interrupt = 0;
+		run_was_interrupted = true;
+
+		if (!dsu_get_cpu_in_debug_mode(cpu)) {
+			if (!dsu_force_debug_mode(cpu))
+				return -1;
+		}
+
+		target_fill_stop_info(cpu, info);
+		info->kind        = was_interrupt ? TARGET_STOP_INTERRUPT : TARGET_STOP_TIMELOCK;
+		info->signal      = SIGINT;
+		info->interrupted = true;
+		target_running    = false;
+
+		return 1;
+	}
+
+	if (target_running) {
+		count = forward_poll();
+		forward_input_poll();
+		forward_stdin_poll();
+
+		if (count != 0)
+			return 0;
+	}
+
+	if (!dsu_get_cpu_in_debug_mode(cpu))
+		return 0;
+
+	target_fill_stop_info(cpu, info);
+	target_running = false;
+
+	return 1;
+}
+
+
+static bool target_memory_range_valid(uint32_t addr, size_t len)
+{
+	return (uint64_t)addr + (uint64_t)len <= 0x100000000ULL;
+}
+
+
+static jtag_status target_mem_read_physical(uint32_t addr, uint8_t *buf, size_t len)
+{
+	jtag_status status;
+
+	uint32_t value;
+	uint32_t word;
+	uint32_t word_addr;
+	uint32_t lane;
+	uint32_t take;
+	uint32_t words;
+	uint32_t i;
+	uint32_t scratch[256];
+
+
+	if (!len)
+		return JTAG_STATUS_OK;
+
+	if (!iface || !iface->ioread32_status || !iface->ioread32_inc_status)
+		return JTAG_STATUS_INVALID_PARAMETER;
+
+	while (len) {
+		lane = addr & 3u;
+
+		if (lane != 0 || len < 4) {
+			word_addr = addr & ~3u;
+			status = iface->ioread32_status(word_addr, &word);
+			if (status != JTAG_STATUS_OK)
+				return status;
+
+			take = 4 - lane;
+			if ((size_t)take > len)
+				take = (uint32_t)len;
+
+			for (i = 0; i < take; i++)
+				buf[i] = (uint8_t)(word >> (8 * (3 - (lane + i))));
+
+			addr += take;
+			buf  += take;
+			len  -= take;
+			continue;
+		}
+
+		words = (uint32_t)(len / 4);
+		if (words > 256)
+			words = 256;
+
+		status = iface->ioread32_inc_status(addr, scratch, (uint16_t)words);
+		if (status != JTAG_STATUS_OK)
+			return status;
+
+		for (i = 0; i < words; i++) {
+			value = scratch[i];
+			buf[i * 4 + 0] = (uint8_t)(value >> 24);
+			buf[i * 4 + 1] = (uint8_t)(value >> 16);
+			buf[i * 4 + 2] = (uint8_t)(value >> 8);
+			buf[i * 4 + 3] = (uint8_t)value;
+		}
+
+		addr += words * 4;
+		buf  += words * 4;
+		len  -= words * 4;
+	}
+
+	return JTAG_STATUS_OK;
+}
+
+
+static jtag_status target_mem_write_physical(uint32_t addr, const uint8_t *buf, size_t len)
+{
+	jtag_status status;
+
+	uint32_t value;
+	uint32_t word;
+	uint32_t word_addr;
+	uint32_t lane;
+	uint32_t take;
+	uint32_t words;
+	uint32_t i;
+	uint32_t shift;
+	uint32_t mask;
+	uint32_t scratch[256];
+
+
+	if (!len)
+		return JTAG_STATUS_OK;
+
+	if (!iface || !iface->ioread32_status || !iface->iowrite32_status ||
+	    !iface->iowrite32_inc_status)
+		return JTAG_STATUS_INVALID_PARAMETER;
+
+	while (len) {
+		lane = addr & 3u;
+
+		if (lane != 0 || len < 4) {
+			word_addr = addr & ~3u;
+			status = iface->ioread32_status(word_addr, &word);
+			if (status != JTAG_STATUS_OK)
+				return status;
+
+			take = 4 - lane;
+			if ((size_t)take > len)
+				take = (uint32_t)len;
+
+			for (i = 0; i < take; i++) {
+				shift = 8 * (3 - (lane + i));
+				mask  = 0xffu << shift;
+				word  = (word & ~mask) | ((uint32_t)buf[i] << shift);
+			}
+
+			status = iface->iowrite32_status(word_addr, word);
+			if (status != JTAG_STATUS_OK)
+				return status;
+
+			addr += take;
+			buf  += take;
+			len  -= take;
+			continue;
+		}
+
+		words = (uint32_t)(len / 4);
+		if (words > 256)
+			words = 256;
+
+		for (i = 0; i < words; i++) {
+			scratch[i] = ((uint32_t)buf[i * 4 + 0] << 24) |
+				     ((uint32_t)buf[i * 4 + 1] << 16) |
+				     ((uint32_t)buf[i * 4 + 2] << 8) |
+				     (uint32_t)buf[i * 4 + 3];
+		}
+
+		status = iface->iowrite32_inc_status(addr, scratch, (uint16_t)words);
+		if (status != JTAG_STATUS_OK)
+			return status;
+
+		addr += words * 4;
+		buf  += words * 4;
+		len  -= words * 4;
+	}
+
+	return JTAG_STATUS_OK;
+}
+
+
+/**
+ * @brief read arbitrary bytes from target memory or the enabled MMU space
+ *
+ * @param cpu: the processor whose MMU and debug path are used
+ * @param addr: the target address
+ * @param buf: the destination buffer
+ * @param len: the number of bytes to read
+ *
+ * @return JTAG_STATUS_OK on success
+ */
+
+jtag_status target_mem_read(uint32_t cpu, uint32_t addr, uint8_t *buf, size_t len)
+{
+	jtag_status status;
+
+	uint32_t pa;
+	uint32_t pte;
+	uint32_t chunk;
+	uint32_t page_left;
+
+	enum mmu_translate_status translate_status;
+
+	int mmu_mode;
+	int mmu_checked;
+
+
+	if (!buf || len > 0xffffffffULL)
+		return JTAG_STATUS_INVALID_PARAMETER;
+
+	if (!len)
+		return JTAG_STATUS_OK;
+
+	if (!target_memory_range_valid(addr, len))
+		return JTAG_STATUS_INVALID_PARAMETER;
+
+	if (!iface)
+		return JTAG_STATUS_INVALID_PARAMETER;
+
+	mmu_mode    = -1;
+	mmu_checked = 0;
+
+	while (len) {
+		if (mmu_mode == 0) {
+			pa    = addr;
+			chunk = (uint32_t)len;
+		} else {
+			translate_status = mmu_translate(cpu, addr, 0, false, false, &pa, &pte);
+			if (translate_status == MMU_TRANSLATE_DISABLED) {
+				if (mmu_checked && mmu_mode != 0)
+					return JTAG_STATUS_IO_ERROR;
+
+				mmu_mode    = 0;
+				mmu_checked = 1;
+				pa          = addr;
+				chunk       = (uint32_t)len;
+			} else if (translate_status == MMU_TRANSLATE_VALID) {
+				mmu_mode    = 1;
+				mmu_checked = 1;
+				page_left   = 0x1000u - (addr & 0xfffu);
+				chunk       = page_left;
+				if ((size_t)chunk > len)
+					chunk = (uint32_t)len;
+			} else {
+				return JTAG_STATUS_IO_ERROR;
+			}
+		}
+
+		status = target_mem_read_physical(pa, buf, chunk);
+		if (status != JTAG_STATUS_OK)
+			return status;
+
+		addr += chunk;
+		buf  += chunk;
+		len  -= chunk;
+	}
+
+	return JTAG_STATUS_OK;
+}
+
+
+/**
+ * @brief write arbitrary bytes to target memory or the enabled MMU space
+ *
+ * @param cpu: the processor whose MMU and debug path are used
+ * @param addr: the target address
+ * @param buf: the source buffer
+ * @param len: the number of bytes to write
+ *
+ * @return JTAG_STATUS_OK on success
+ */
+
+jtag_status target_mem_write(uint32_t cpu, uint32_t addr, const uint8_t *buf, size_t len)
+{
+	jtag_status status;
+
+	uint32_t pa;
+	uint32_t pte;
+	uint32_t chunk;
+	uint32_t page_left;
+
+	enum mmu_translate_status translate_status;
+
+	int mmu_mode;
+	int mmu_checked;
+
+
+	if (!buf || len > 0xffffffffULL)
+		return JTAG_STATUS_INVALID_PARAMETER;
+
+	if (!len)
+		return JTAG_STATUS_OK;
+
+	if (!target_memory_range_valid(addr, len))
+		return JTAG_STATUS_INVALID_PARAMETER;
+
+	if (!iface)
+		return JTAG_STATUS_INVALID_PARAMETER;
+
+	mmu_mode    = -1;
+	mmu_checked = 0;
+
+	while (len) {
+		if (mmu_mode == 0) {
+			pa    = addr;
+			chunk = (uint32_t)len;
+		} else {
+			translate_status = mmu_translate(cpu, addr, 0, false, false, &pa, &pte);
+			if (translate_status == MMU_TRANSLATE_DISABLED) {
+				if (mmu_checked && mmu_mode != 0)
+					return JTAG_STATUS_IO_ERROR;
+
+				mmu_mode    = 0;
+				mmu_checked = 1;
+				pa          = addr;
+				chunk       = (uint32_t)len;
+			} else if (translate_status == MMU_TRANSLATE_VALID) {
+				mmu_mode    = 1;
+				mmu_checked = 1;
+				page_left   = 0x1000u - (addr & 0xfffu);
+				chunk       = page_left;
+				if ((size_t)chunk > len)
+					chunk = (uint32_t)len;
+			} else {
+				return JTAG_STATUS_IO_ERROR;
+			}
+		}
+
+		status = target_mem_write_physical(pa, buf, chunk);
+		if (status != JTAG_STATUS_OK)
+			return status;
+
+		addr += chunk;
+		buf  += chunk;
+		len  -= chunk;
+	}
+
+	return JTAG_STATUS_OK;
 }
 
 

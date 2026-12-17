@@ -63,6 +63,35 @@ uint32_t target_mcfg_set_reset_value(uint32_t index, uint32_t value);
 void target_mcfg_reset_apply(void);
 void target_run_interrupt(void);
 bool target_run_was_interrupted(void);
+
+enum target_stop_kind {
+	TARGET_STOP_NONE = 0,
+	TARGET_STOP_TRAP,
+	TARGET_STOP_BREAKPOINT,
+	TARGET_STOP_WATCHPOINT,
+	TARGET_STOP_INTERRUPT,
+	TARGET_STOP_TIMELOCK,
+};
+
+struct target_stop_info {
+	enum target_stop_kind kind;
+	uint8_t signal;
+	uint8_t tt;
+	uint32_t cpu;
+	uint32_t pc;
+	uint32_t npc;
+	bool interrupted;
+};
+
+jtag_status target_attach_cpu(uint32_t cpu);
+void target_detach_cpu(uint32_t cpu);
+jtag_status target_continue(uint32_t cpu);
+jtag_status target_step(uint32_t cpu);
+int target_poll_stop(uint32_t cpu, struct target_stop_info *info);
+uint8_t target_signal_from_trap(uint32_t tt);
+jtag_status target_mem_read(uint32_t cpu, uint32_t addr, uint8_t *buf, size_t len);
+jtag_status target_mem_write(uint32_t cpu, uint32_t addr, const uint8_t *buf, size_t len);
+
 void target_set_loaded_object(const char *path, uint32_t entry, uint32_t cpu);
 void target_clear_loaded_object(void);
 bool target_get_loaded_object(char *path, size_t path_len, uint32_t *entry, uint32_t *cpu);

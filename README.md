@@ -2,8 +2,9 @@
 
 uviemon is a low-level debug monitor for LEON/SPARC processors. It reaches the on-chip
 Debug Support Unit (DSU) over JTAG through an FT2232H USB bridge, over a
-SpaceWire link using RMAP through a GRESB endpoint, or over Ethernet using
-the EDCL link of a GRETH core.
+SpaceWire link using RMAP through a GRESB endpoint, over Ethernet using
+the EDCL link of a GRETH core, or over a serial link to a GRLIB AHBUART core.
+It also provides a native GDB Remote Serial Protocol server.
 
 Target support:
 
@@ -23,6 +24,21 @@ Target support:
   with default target address `192.168.0.51` and a 1 kB EDCL buffer. The
   Ethernet backend is pending hardware verification: an Ethernet link to an
   EDCL-capable target has to be wired before a transaction can be exercised.
+- **AHBUART**: talks to a GRLIB AHBUART core over a raw 8N1 serial port,
+  default `/dev/ttyS0` at 115200 baud with a 1000 ms response timeout.
+  `--baud` selects the baud rate and `--uart-timeout` the timeout. This
+  serial debug link is separate from the APBUART console forwarding selected
+  by `-u`/`--uart`. The GR712RC and GR740 do not expose an AHBUART core.
+
+## GDB server
+
+The console command `gdb [<port>]` and the startup switch `--gdb [<port>]`
+start a native GDB Remote Serial Protocol server on TCP port 2222 by default.
+The server provides the SPARC 72-register
+target description, register and memory access, continue and single-step
+with Ctrl-C interruption, software breakpoints using trap 1, synthetic
+per-CPU threads, and monitor commands through the native console parser.
+The `gdb` command also accepts `status`, `stop`, `reset` and `postload`.
 
 ## Requirements
 
@@ -115,11 +131,18 @@ uviemon --jtag-list
 uviemon --jtag-cable 0
 ```
 
-Use RMAP or Ethernet EDCL:
+Use RMAP, Ethernet EDCL or an AHBUART serial link:
 
 ```bash
 uviemon --rmap 127.0.0.1:1234
 uviemon --eth 192.168.0.51 --eth-bufsize 4
+uviemon --ahbuart /dev/ttyUSB0 --baud 115200
+```
+
+Start the GDB server at start-up:
+
+```bash
+uviemon --gdb 2222
 ```
 
 Run a batch file at start-up:

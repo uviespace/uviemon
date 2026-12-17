@@ -105,9 +105,11 @@ The commands are grouped as follows. The full reference is
 	\item[Run control]
 		\cmd{reset}, \cmd{run}, \cmd{go}, \cmd{cont}, \cmd{step},
 		\cmd{attach} and \cmd{detach} start, stop and step the target;
-		\cmd{cpu}, \cmd{ep} and \cmd{stack} control the processors and
-		their session state; \cmd{bt} prints back traces and \cmd{symbols}
-		loads an object symbol table.
+		\cmd{gdb} starts the native GDB remote server, reports its status
+		or stops it, resets the target and synchronizes caches around a
+		GDB session; \cmd{cpu}, \cmd{ep} and \cmd{stack} control the
+		processors and their session state; \cmd{bt} prints back traces
+		and \cmd{symbols} loads an object symbol table.
 	\item[Memory access]
 		\cmd{mem}, \cmd{memh} and \cmd{memb} read, and the \cmd{wmem}
 		family writes, the target memory in 32-bit, 16-bit and 8-bit
@@ -133,7 +135,10 @@ The commands are grouped as follows. The full reference is
 		\cmd{spwrtr}, \cmd{iommu}, \cmd{scrub}, \cmd{at}, \cmd{phyaddr},
 		\cmd{edcl}, \cmd{mdio}, \cmd{wmdio} and \cmd{forward} cover the
 		individual \gls{GRLIB} cores and the Ethernet management
-		interface.
+		interface. The AHBUART serial debug link is selected with
+		\cmd{--ahbuart}, \cmd{--baud} and \cmd{--uart-timeout}; it is the
+		debug transport and does not change \cmd{-u}/\cmd{--uart} APBUART
+		console forwarding.
 	\item[Console and session]
 		\cmd{help}, \cmd{batch}, \cmd{echo}, \cmd{shell}, \cmd{nolog},
 		\cmd{usrsh}, \cmd{lua}, \cmd{import}, \cmd{exit} and \cmd{quit}

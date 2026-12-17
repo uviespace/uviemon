@@ -27,6 +27,7 @@ struct uviemon_cfg {
 	const char *backend;
 	bool use_rmap;
 	bool use_eth;
+	bool use_ahbuart;
 	bool no_init;
 	bool no_break_on_traps;
 	bool edac;
@@ -36,6 +37,11 @@ struct uviemon_cfg {
 	char rmap_host[512];
 	uint16_t eth_bufsize;
 	char eth_host[64];
+	uint32_t ahbuart_baud;
+	uint32_t ahbuart_timeout;
+	char ahbuart_device[256];
+	bool gdb_start;
+	int gdb_port;
 	bool show_device_list;
 	bool show_info;
 	bool show_help;

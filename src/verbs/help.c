@@ -149,6 +149,7 @@ static void help_list(void)
 	printf("  %-13s %s\n", "mdio:", "Show the PHY registers of a GRETH core");
 	printf("  %-13s %s\n", "wmdio:", "Set the PHY registers of a GRETH core");
 	printf("  %-13s %s\n", "forward:", "Report the state of the output forwarding");
+	printf("  %-13s %s\n", "gdb:", "Start, inspect or stop the GDB remote server");
 	printf("\n");
 	printf("  %-13s %s\n", "exit:", "Leave the console and end the application");
 	printf("  %-13s %s\n", "quit:", "Leave the console and end the application");

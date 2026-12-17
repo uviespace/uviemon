@@ -195,6 +195,7 @@ void forward_apply_mode(void);
 void cli_forward(const char *command, int param_count, char params[MAX_PARAMETERS][MAX_PARAM_LENGTH]);
 void cli_disassemble(const char *command, int param_count, char params[MAX_PARAMETERS][MAX_PARAM_LENGTH]);
 void cli_echo  (const char *command, int param_count, char params[MAX_PARAMETERS][MAX_PARAM_LENGTH]);
+void cli_gdb   (const char *command, int param_count, char params[MAX_PARAMETERS][MAX_PARAM_LENGTH]);
 
 void bdump(uint32_t start_addr, uint32_t length, const char * const path);
 

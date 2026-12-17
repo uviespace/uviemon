@@ -501,10 +501,34 @@ uint32_t rmap_ioread32(uint32_t addr)
 	uint32_t word;
 
 
-	if (rmap_transact(RMAP_READ_ADDR_INC, addr, NULL, &word, 1) != 0)
+	if (rmap_ioread32_status(addr, &word) != JTAG_STATUS_OK)
 		word = 0;
 
 	return word;
+}
+
+
+/**
+ * @brief read a single 32-bit word from the target
+ *  @param addr: the target address
+ *  @param data: the output word
+ *  @return JTAG_STATUS_OK on success
+ */
+
+jtag_status rmap_ioread32_status(uint32_t addr, uint32_t *data)
+{
+	uint32_t word;
+
+
+	if (!data)
+		return JTAG_STATUS_INVALID_PARAMETER;
+
+	if (rmap_transact(RMAP_READ_ADDR_INC, addr, NULL, &word, 1) != 0)
+		return JTAG_STATUS_IO_ERROR;
+
+	(*data) = word;
+
+	return JTAG_STATUS_OK;
 }
 
 
@@ -516,7 +540,23 @@ uint32_t rmap_ioread32(uint32_t addr)
 
 void rmap_iowrite32(uint32_t addr, uint32_t data)
 {
-	rmap_transact(RMAP_WRITE_ADDR_INC_REPLY, addr, &data, NULL, 1);
+	(void)rmap_iowrite32_status(addr, data);
+}
+
+
+/**
+ * @brief write a single 32-bit word to the target
+ *  @param addr: the target address
+ *  @param data: the word to write
+ *  @return JTAG_STATUS_OK on success
+ */
+
+jtag_status rmap_iowrite32_status(uint32_t addr, uint32_t data)
+{
+	if (rmap_transact(RMAP_WRITE_ADDR_INC_REPLY, addr, &data, NULL, 1) != 0)
+		return JTAG_STATUS_IO_ERROR;
+
+	return JTAG_STATUS_OK;
 }
 
 
@@ -529,12 +569,27 @@ void rmap_iowrite32(uint32_t addr, uint32_t data)
 
 void rmap_ioread32_inc(uint32_t start_addr, uint32_t *data, uint16_t size)
 {
-	int ret;
+	(void)rmap_ioread32_inc_status(start_addr, data, size);
+}
 
+
+/**
+ * @brief read <size> consecutive 32-bit words from the target
+ *  @param start_addr: the target start address
+ *  @param data: the buffer to store the words read
+ *  @param size: the number of words to read
+ *  @return JTAG_STATUS_OK on success
+ */
+
+jtag_status rmap_ioread32_inc_status(uint32_t start_addr, uint32_t *data, uint16_t size)
+{
 	uint16_t chunk;
 
 	uint32_t addr;
 
+
+	if (!data)
+		return JTAG_STATUS_INVALID_PARAMETER;
 
 	addr = start_addr;
 
@@ -544,14 +599,15 @@ void rmap_ioread32_inc(uint32_t start_addr, uint32_t *data, uint16_t size)
 		else
 			chunk = size;
 
-		ret = rmap_transact(RMAP_READ_ADDR_INC, addr, NULL, data, chunk);
-		if (ret)
-			break;
+		if (rmap_transact(RMAP_READ_ADDR_INC, addr, NULL, data, chunk) != 0)
+			return JTAG_STATUS_IO_ERROR;
 
 		addr += (uint32_t)chunk * 4;
 		data += chunk;
 		size -= chunk;
 	}
+
+	return JTAG_STATUS_OK;
 }
 
 
@@ -564,12 +620,27 @@ void rmap_ioread32_inc(uint32_t start_addr, uint32_t *data, uint16_t size)
 
 void rmap_iowrite32_inc(uint32_t start_addr, uint32_t *data, uint16_t size)
 {
-	int ret;
+	(void)rmap_iowrite32_inc_status(start_addr, data, size);
+}
 
+
+/**
+ * @brief write <size> consecutive 32-bit words to the target
+ *  @param start_addr: the target start address
+ *  @param data: the words to write
+ *  @param size: the number of words to write
+ *  @return JTAG_STATUS_OK on success
+ */
+
+jtag_status rmap_iowrite32_inc_status(uint32_t start_addr, uint32_t *data, uint16_t size)
+{
 	uint16_t chunk;
 
 	uint32_t addr;
 
+
+	if (!data)
+		return JTAG_STATUS_INVALID_PARAMETER;
 
 	addr = start_addr;
 
@@ -579,14 +650,15 @@ void rmap_iowrite32_inc(uint32_t start_addr, uint32_t *data, uint16_t size)
 		else
 			chunk = size;
 
-		ret = rmap_transact(RMAP_WRITE_ADDR_INC_REPLY, addr, data, NULL, chunk);
-		if (ret)
-			break;
+		if (rmap_transact(RMAP_WRITE_ADDR_INC_REPLY, addr, data, NULL, chunk) != 0)
+			return JTAG_STATUS_IO_ERROR;
 
 		addr += (uint32_t)chunk * 4;
 		data += chunk;
 		size -= chunk;
 	}
+
+	return JTAG_STATUS_OK;
 }
 
 
@@ -598,4 +670,8 @@ struct debug_interface rmap_debug_interface = {
 	rmap_iowrite32,
 	rmap_ioread32_inc,
 	rmap_iowrite32_inc,
+	rmap_ioread32_status,
+	rmap_iowrite32_status,
+	rmap_ioread32_inc_status,
+	rmap_iowrite32_inc_status,
 };

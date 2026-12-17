@@ -7,10 +7,11 @@ It takes no short options,
 with the exception of the four single-dash forms \cmd{-ni}, \cmd{-nb},
 \cmd{-edac} and \cmd{-u}, which are accepted as an alternate spelling of
 \cmd{--no-init}, \cmd{--no-break-on-traps}, \cmd{--edac} and \cmd{--uart}.
-The switches that choose a transport, \cmd{--ftdi}, \cmd{--rmap} and
-\cmd{--eth}, and the UART switch \cmd{-u}, \cmd{--uart} take an optional
-argument; a following non-option word becomes that argument, except that a
-word after \cmd{--ftdi} is taken only when it is a valid backend name.
+The switches that choose a transport, \cmd{--ftdi}, \cmd{--rmap},
+\cmd{--eth} and \cmd{--ahbuart}, the UART forwarding switch \cmd{-u},
+\cmd{--uart}, and \cmd{--gdb} take an optional argument; a following
+non-option word becomes that argument, except that a word after
+\cmd{--ftdi} is taken only when it is a valid backend name.
 
 \begin{noteenv}
 \textbf{Caution:} \cmd{--no-init} skips the target initialisation and leaves
@@ -48,6 +49,14 @@ the debugger.
 		target \cmd{192.168.0.51}. \\
 	\cmd{--eth-bufsize <kB>} & Set the \gls{EDCL} buffer size, one of
 		1, 2, 4, 8, 16, 32, 64; default 1. \\
+	\cmd{--ahbuart [<device>]} & Use an AHBUART serial debug link;
+		default \cmd{/dev/ttyS0}. \\
+	\cmd{--baud <rate>} & Set the AHBUART host baud rate; default
+		115200. \\
+	\cmd{--uart-timeout <ms>} & Set the AHBUART per-word response
+		timeout; default 1000. \\
+	\cmd{--gdb [<port>]} & Start the GDB remote server at start-up;
+		default 2222. \\
 	\cmd{-ni}, \cmd{--no-init} & Attach without target initialisation. \\
 	\cmd{-nb}, \cmd{--no-break-on-traps} & Do not break on error traps. \\
 	\cmd{-edac}, \cmd{--edac} & Enable \gls{EDAC} in the memory controllers
@@ -66,9 +75,10 @@ the debugger.
 	\item[\cmd{--info}]
 		Prints the programme name, the source URL, the version number and
 		the library version reported by the active JTAG backend, then
-		exits. When \cmd{--rmap} or \cmd{--eth} is selected, the active
-		JTAG backend is the default FTDI backend, so its version is
-		printed. No transport configuration is reported.
+		exits. When \cmd{--rmap}, \cmd{--eth} or \cmd{--ahbuart} is
+		selected, the active JTAG backend is the default FTDI backend,
+		so its version is printed. No transport configuration is
+		reported.
 	\item[\cmd{--jtag-list}]
 		Enumerates the \gls{FTDI} cables that the host can see and prints
 		their indices. Run it once to learn the index to pass to
@@ -121,6 +131,26 @@ the debugger.
 		target's EDCL buffer configuration; the \cmd{edcl} command
 		prints the buffer size field read from the \gls{GRETH} core, and
 		the host value should match it.
+	\item[\cmd{--ahbuart [<device>]}]
+		Selects the AHBUART serial debug link on the named tty device;
+		without an argument it uses \cmd{/dev/ttyS0}. This is a separate
+		debug link for a GRLIB AHBUART core and does not change the
+		APBUART console forwarding selected by \cmd{-u}/\cmd{--uart}.
+		It opens the tty raw with no flow control, performs the AHBUART
+		autobaud handshake and probe and uses big-endian command frames
+		of up to 64 words. It skips the JTAG cable-count check and JTAG
+		clock configuration, and opens target index 0.
+	\item[\cmd{--baud <rate>}]
+		Sets the AHBUART host serial baud rate. The supported rates are
+		300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200,
+		230400, 460800, 921600, 1000000, 1152000, 1500000, 2000000,
+		2500000, 3000000, 3500000 and 4000000; the default is 115200.
+		Select a lower rate such as 57600 or 38400 if the connection is
+		unstable.
+	\item[\cmd{--uart-timeout <ms>}]
+		Sets the per-word AHBUART serial response timeout in
+		milliseconds; the value must be a positive 32-bit integer and
+		defaults to 1000.
 \end{description}
 
 \section{Session Switches}
@@ -158,6 +188,16 @@ the debugger.
 		the \gls{EDAC} bits of the memory controller configuration, and on
 		the GR716 it sets the same memory controller bits as on the
 		\gls{GR740}.
+	\item[\cmd{--gdb [<port>]}]
+		Starts the native GDB remote server before the console prompt.
+		Without an argument the port is taken from the
+		\cmd{UVIEMON\_GDB\_PORT} environment variable when it is set and
+		from 2222 otherwise; an explicit argument must be between 1024
+		and 65535 and overrides the environment. The server listens on
+		the TCP port and serves one client at a time; the console
+		\cmd{gdb} command offers the same service and its
+		\cmd{status}, \cmd{stop}, \cmd{reset} and \cmd{postload}
+		subcommands. See \nameref{sec:cmd-runctrl}.
 	\item[\cmd{-u [<num>]}, \cmd{--uart [<num>]}]
 		Forwards the console I/O of the APBUART with index
 		\cmd{num} to this console. The index is zero-based and follows

@@ -48,5 +48,9 @@ uint32_t eth_ioread32(uint32_t addr);
 void eth_iowrite32(uint32_t addr, uint32_t data);
 void eth_ioread32_inc(uint32_t start_addr, uint32_t *data, uint16_t size);
 void eth_iowrite32_inc(uint32_t start_addr, uint32_t *data, uint16_t size);
+jtag_status eth_ioread32_status(uint32_t addr, uint32_t *data);
+jtag_status eth_iowrite32_status(uint32_t addr, uint32_t data);
+jtag_status eth_ioread32_inc_status(uint32_t start_addr, uint32_t *data, uint16_t size);
+jtag_status eth_iowrite32_inc_status(uint32_t start_addr, uint32_t *data, uint16_t size);
 
 #endif /* ETH_BACKEND_H */

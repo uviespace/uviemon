@@ -463,7 +463,7 @@ static jtag_status jtag_ioread32_batch(uint32_t addr, uint32_t *data, uint16_t s
 	struct jtag_buf buf;
 
 
-	if (size > MAX_SEQ_DWORDS)
+	if (!data || size > MAX_SEQ_DWORDS)
 		return JTAG_STATUS_INVALID_PARAMETER;
 
 	buf.len            = 0;
@@ -511,35 +511,7 @@ static jtag_status jtag_ioread32_batch(uint32_t addr, uint32_t *data, uint16_t s
 
 static void jtag_ioread32_inc(uint32_t start_addr, uint32_t *data, uint16_t size)
 {
-	uint16_t batch;
-	uint16_t page_left;
-
-	uint32_t addr;
-
-	jtag_status status;
-
-
-	addr = start_addr;
-
-	while (size) {
-		page_left = (0x400 - (addr & 0x3FF)) / 4;
-
-		if (size > MAX_SEQ_DWORDS)
-			batch = MAX_SEQ_DWORDS;
-		else
-			batch = size;
-
-		if (batch > page_left)
-			batch = page_left;
-
-		status = jtag_ioread32_batch(addr, data, batch);
-		if (status != JTAG_STATUS_OK)
-			return;
-
-		data += batch;
-		addr += batch * 4;
-		size -= batch;
-	}
+	(void)jtag_ioread32_inc_status(start_addr, data, size);
 }
 
 
@@ -554,7 +526,7 @@ static jtag_status jtag_iowrite32_batch(uint32_t addr, uint32_t *data, uint16_t 
 	struct jtag_buf buf;
 
 
-	if (size > MAX_SEQ_DWORDS)
+	if (!data || size > MAX_SEQ_DWORDS)
 		return JTAG_STATUS_INVALID_PARAMETER;
 
 	if (jtag_reset() != JTAG_STATUS_OK)
@@ -593,35 +565,7 @@ static jtag_status jtag_iowrite32_batch(uint32_t addr, uint32_t *data, uint16_t 
 
 static void jtag_iowrite32_inc(uint32_t start_addr, uint32_t *data, uint16_t size)
 {
-	uint16_t batch;
-	uint16_t page_left;
-
-	uint32_t addr;
-
-	jtag_status status;
-
-
-	addr = start_addr;
-
-	while (size) {
-		page_left = (0x400 - (addr & 0x3FF)) / 4;
-
-		if (size > MAX_SEQ_DWORDS)
-			batch = MAX_SEQ_DWORDS;
-		else
-			batch = size;
-
-		if (batch > page_left)
-			batch = page_left;
-
-		status = jtag_iowrite32_batch(addr, data, batch);
-		if (status != JTAG_STATUS_OK)
-			return;
-
-		data += batch;
-		addr += batch * 4;
-		size -= batch;
-	}
+	(void)jtag_iowrite32_inc_status(start_addr, data, size);
 }
 
 
@@ -1182,34 +1126,57 @@ void scan_instruction_codes(uint8_t max_ir_length)
 
 uint32_t jtag_ioread32(uint32_t addr)
 {
-	uint32_t got;
 	uint32_t data;
+
+
+	if (jtag_ioread32_status(addr, &data) != JTAG_STATUS_OK)
+		return 0;
+
+	return data;
+}
+
+
+/**
+ * @brief read a single 32-bit word from the target
+ *  @param addr: the target address
+ *  @param data: the output word
+ *  @return JTAG_STATUS_OK on success
+ */
+
+jtag_status jtag_ioread32_status(uint32_t addr, uint32_t *data)
+{
+	uint32_t got;
+	uint32_t word;
 
 	jtag_status status;
 
 	struct jtag_buf buf;
 
 
+	if (!data)
+		return JTAG_STATUS_INVALID_PARAMETER;
+
 	buf.len            = 0;
 	buf.send_immediate = false;
 
-	if (jtag_send_read_addr_cmd(&buf, addr) != JTAG_STATUS_OK)
-		return 0;
+	status = jtag_send_read_addr_cmd(&buf, addr);
+	if (status != JTAG_STATUS_OK)
+		return status;
 
 	/* clock out the read command and the four data bytes in one go */
 	mpsse_bytes_in(&buf, 4);
 
 	if (mpsse_flush(&buf) != JTAG_STATUS_OK)
-		return 0;
+		return JTAG_STATUS_IO_ERROR;
 
-	status = read_reply((uint8_t *)&data, 4, &got);
+	status = read_reply((uint8_t *)&word, 4, &got);
 	if (status != JTAG_STATUS_OK || got != 4)
-		return 0;
+		return JTAG_STATUS_IO_ERROR;
 
 	/* the first byte out is the least significant one */
-	data = le32_to_cpu(data);
+	(*data) = le32_to_cpu(word);
 
-	return data;
+	return JTAG_STATUS_OK;
 }
 
 
@@ -1221,11 +1188,27 @@ uint32_t jtag_ioread32(uint32_t addr)
 
 void jtag_iowrite32(uint32_t addr, uint32_t data)
 {
+	(void)jtag_iowrite32_status(addr, data);
+}
+
+
+/**
+ * @brief write a single 32-bit word to the target
+ *  @param addr: the target address
+ *  @param data: the word to write
+ *  @return JTAG_STATUS_OK on success
+ */
+
+jtag_status jtag_iowrite32_status(uint32_t addr, uint32_t data)
+{
+	jtag_status status;
+
 	struct jtag_buf buf;
 
 
-	if (jtag_reset() != JTAG_STATUS_OK)
-		return;
+	status = jtag_reset();
+	if (status != JTAG_STATUS_OK)
+		return status;
 
 	buf.len            = 0;
 	buf.send_immediate = false;
@@ -1238,8 +1221,104 @@ void jtag_iowrite32(uint32_t addr, uint32_t data)
 	if (mpsse_flush(&buf) != JTAG_STATUS_OK) {
 		fprintf(stderr, "Communication error with JTAG device\n");
 
-		return;
+		return JTAG_STATUS_IO_ERROR;
 	}
+
+	return JTAG_STATUS_OK;
+}
+
+
+/**
+ * @brief read <size> consecutive 32-bit words from the target
+ *  @param start_addr: the target start address
+ *  @param data: the buffer to store the words read
+ *  @param size: the number of words to read
+ *  @return JTAG_STATUS_OK on success
+ */
+
+jtag_status jtag_ioread32_inc_status(uint32_t start_addr, uint32_t *data, uint16_t size)
+{
+	uint16_t batch;
+	uint16_t page_left;
+
+	uint32_t addr;
+
+	jtag_status status;
+
+
+	if (!data)
+		return JTAG_STATUS_INVALID_PARAMETER;
+
+	addr = start_addr;
+
+	while (size) {
+		page_left = (0x400 - (addr & 0x3FF)) / 4;
+
+		if (size > MAX_SEQ_DWORDS)
+			batch = MAX_SEQ_DWORDS;
+		else
+			batch = size;
+
+		if (batch > page_left)
+			batch = page_left;
+
+		status = jtag_ioread32_batch(addr, data, batch);
+		if (status != JTAG_STATUS_OK)
+			return status;
+
+		data += batch;
+		addr += batch * 4;
+		size -= batch;
+	}
+
+	return JTAG_STATUS_OK;
+}
+
+
+/**
+ * @brief write <size> consecutive 32-bit words to the target
+ *  @param start_addr: the target start address
+ *  @param data: the words to write
+ *  @param size: the number of words to write
+ *  @return JTAG_STATUS_OK on success
+ */
+
+jtag_status jtag_iowrite32_inc_status(uint32_t start_addr, uint32_t *data, uint16_t size)
+{
+	uint16_t batch;
+	uint16_t page_left;
+
+	uint32_t addr;
+
+	jtag_status status;
+
+
+	if (!data)
+		return JTAG_STATUS_INVALID_PARAMETER;
+
+	addr = start_addr;
+
+	while (size) {
+		page_left = (0x400 - (addr & 0x3FF)) / 4;
+
+		if (size > MAX_SEQ_DWORDS)
+			batch = MAX_SEQ_DWORDS;
+		else
+			batch = size;
+
+		if (batch > page_left)
+			batch = page_left;
+
+		status = jtag_iowrite32_batch(addr, data, batch);
+		if (status != JTAG_STATUS_OK)
+			return status;
+
+		data += batch;
+		addr += batch * 4;
+		size -= batch;
+	}
+
+	return JTAG_STATUS_OK;
 }
 
 
@@ -1251,4 +1330,8 @@ struct debug_interface jtag_debug_interface = {
 	jtag_iowrite32,
 	jtag_ioread32_inc,
 	jtag_iowrite32_inc,
+	jtag_ioread32_status,
+	jtag_iowrite32_status,
+	jtag_ioread32_inc_status,
+	jtag_iowrite32_inc_status,
 };

@@ -35,6 +35,13 @@
  * Each interface implementation provides the open/close of the device
  * plus the AHB memory access; the DSU run control on top of that lives
  * in the target core and is independent of the interface used.
+ *
+ * Each accessor also has a status-returning form that reports local
+ * link, protocol and target reply failures as a jtag_status and only
+ * produces valid output data on success. The existing accessors remain
+ * console-compatible wrappers: a failed read returns 0, a write has no
+ * return value and an incremental transfer stops at the first failed
+ * chunk without reporting the failure to the caller.
  */
 
 #ifndef DEBUG_INTERFACE_H
@@ -53,6 +60,10 @@ struct debug_interface {
 	void (*iowrite32)(uint32_t addr, uint32_t data);
 	void (*ioread32_inc)(uint32_t start_addr, uint32_t *data, uint16_t size);
 	void (*iowrite32_inc)(uint32_t start_addr, uint32_t *data, uint16_t size);
+	jtag_status (*ioread32_status)(uint32_t addr, uint32_t *data);
+	jtag_status (*iowrite32_status)(uint32_t addr, uint32_t data);
+	jtag_status (*ioread32_inc_status)(uint32_t start_addr, uint32_t *data, uint16_t size);
+	jtag_status (*iowrite32_inc_status)(uint32_t start_addr, uint32_t *data, uint16_t size);
 };
 
 #endif /* DEBUG_INTERFACE_H */

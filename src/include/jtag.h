@@ -93,4 +93,12 @@ uint32_t jtag_ioread32(uint32_t addr);
 
 void jtag_iowrite32(uint32_t addr, uint32_t data);
 
+jtag_status jtag_ioread32_status(uint32_t addr, uint32_t *data);
+
+jtag_status jtag_iowrite32_status(uint32_t addr, uint32_t data);
+
+jtag_status jtag_ioread32_inc_status(uint32_t start_addr, uint32_t *data, uint16_t size);
+
+jtag_status jtag_iowrite32_inc_status(uint32_t start_addr, uint32_t *data, uint16_t size);
+
 #endif /* JTAG_H */

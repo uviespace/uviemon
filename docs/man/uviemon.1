@@ -9,10 +9,11 @@ uviemon \- low-level debug monitor for LEON/SPARC processors
 is a low-level debug monitor for LEON/SPARC processors. It reaches the
 on-chip Debug Support Unit (DSU) of a target over a JTAG link driven through
 an FT2232H USB bridge, an RMAP link over SpaceWire through a GRESB endpoint,
-or the Ethernet Debug Communication Link (EDCL) of a GRETH core. It provides
-an interactive console that reads and writes target memory, inspects and
-modifies processor and AMBA state, loads and verifies program images, runs
-programs, and inspects GRLIB IP cores.
+the Ethernet Debug Communication Link (EDCL) of a GRETH core, or a serial
+AHBUART debug link. It provides an interactive console that reads and writes
+target memory, inspects and modifies processor and AMBA state, loads and
+verifies program images, runs programs, and inspects GRLIB IP cores. It also
+provides a native GDB Remote Serial Protocol server.
 .PP
 The supported processor families are the GR712RC, the GR740 and the GR716
 family (GR716 and GR716B).
@@ -39,9 +40,11 @@ and
 respectively. The optional arguments of
 .BR \-\-ftdi ,
 .BR \-\-rmap ,
-.B \-u / \-\-uart
+.BR \-\-eth ,
+.BR \-\-ahbuart ,
+.BR \-\-gdb
 and
-.B \-\-eth
+.B \-u / \-\-uart
 may be attached with an equals sign or given as the following non-option word;
 a word after
 .B \-\-ftdi
@@ -123,6 +126,29 @@ configuration. The
 console command reports the buffer size read from the GRETH core, and the
 host value should match it.
 .TP
+.BI \-\-ahbuart\ [device]
+Use the AHBUART serial debug link on the named tty device. Without an
+argument the backend uses
+.BR /dev/ttyS0 .
+This debug link is separate from the APBUART console forwarding selected by
+.BR \-u /\-\-uart .
+.TP
+.BI \-\-baud\ rate
+Set the AHBUART host baud rate. Supported rates are 300 through 4000000;
+the default is 115200. Select a lower rate such as 57600 or 38400 if the
+connection is unstable.
+.TP
+.BI \-\-uart\-timeout\ ms
+Set the AHBUART per-word response timeout in milliseconds. The value must be
+a positive 32-bit integer; the default is 1000.
+.TP
+.BI \-\-gdb\ [port]
+Start the native GDB remote server before the console prompt. Without an
+argument the port is taken from the
+.B UVIEMON_GDB_PORT
+environment variable when it is set, and from 2222 otherwise. The port must
+be between 1024 and 65535; an explicit argument overrides the environment.
+.TP
 .BR \-ni ", " \-\-no\-init
 Attach without the target initialisation. The plug and play information is
 read and the devices are detected, but the memory and register state of a
@@ -195,7 +221,7 @@ mem, memh, memb, wmem, wmemh, wmemb, wmems, vmem, vmemh, vmemb, vwmem,
 vwmemh, vwmemb, vwmems, load, bload, verify, dump, bdump, wash.
 .TP
 .B Run control
-reset, run, go, cont, step, attach, detach, cpu, ep, stack, bt.
+reset, run, go, cont, step, attach, detach, cpu, ep, stack, bt, gdb.
 .TP
 .B Processor, trace and performance
 reg, float, leon, disassemble, inst, ahb, hist, tmode, symbols, perf.
@@ -209,6 +235,20 @@ dcache, l2cache, sdcfg1.
 .TP
 .B GRLIB cores and Ethernet
 spwrtr, iommu, scrub, at, phyaddr, edcl, mdio, wmdio, forward.
+.PP
+The
+.B gdb
+command controls the native GDB remote server:
+.B gdb ?port?
+starts it,
+.B gdb status
+prints its state,
+.B gdb stop
+closes it,
+.B gdb reset
+resets the processors, and
+.B gdb postload
+synchronizes caches and program counters after a GDB upload.
 .PP
 The
 .B lua
@@ -250,6 +290,8 @@ uviemon \-\-jtag\-cable 0
 uviemon \-\-jtag\-cable 0 \-\-ftdifreq 4
 uviemon \-\-rmap 127.0.0.1:1234
 uviemon \-\-eth 192.168.0.51 \-\-eth\-bufsize 4
+uviemon \-\-ahbuart /dev/ttyUSB0 \-\-baud 115200
+uviemon \-\-gdb 2222
 uviemon \-\-jtag\-cable 0 \-\-batch run.cmd
 uviemon \-\-eth \-\-execute "info sys"
 .fi
